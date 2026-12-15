@@ -1,6 +1,7 @@
 import json
 
 from helpdesk.core.database import get_connection
+from helpdesk.repositories import activity_repository
 
 
 class DiagnosticError(ValueError):
@@ -282,6 +283,23 @@ def save_results(context, user, results):
                     cursor.fetchone()
                 )
             )
+
+        activity_repository.record_event(
+            cursor,
+            context["ticket_id"],
+            user["user_id"],
+            "DIAGNOSTICS_COLLECTED",
+            "diagnostics",
+            "Diagnostic evidence recorded",
+            {
+                "diagnostic_ids": [
+                    row["diagnostic_id"] for row in saved
+                ],
+                "error_count": sum(
+                    row["status"] == "ERROR" for row in saved
+                )
+            }
+        )
 
         connection.commit()
 

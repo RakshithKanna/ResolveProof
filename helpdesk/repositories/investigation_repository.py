@@ -1,6 +1,7 @@
 import json
 
 from helpdesk.core.database import get_connection
+from helpdesk.repositories import activity_repository
 
 from helpdesk.core.recovery_profiles import (
     get_profile,
@@ -121,6 +122,21 @@ def start_investigation(ticket_id, user):
             cursor,
             ticket_id,
             user
+        )
+
+        activity_repository.record_event(
+            cursor,
+            ticket_id,
+            user["user_id"],
+            "INVESTIGATION_STARTED",
+            "investigation",
+            "Engineer started investigation"
+        )
+
+        activity_repository.notify_reporter(
+            cursor,
+            ticket_id,
+            f"Investigation has started for ticket #{ticket_id}."
         )
 
         connection.commit()
@@ -372,6 +388,20 @@ def confirm_investigation(ticket_id, user, data):
             cursor,
             ticket_id,
             user
+        )
+
+        activity_repository.record_event(
+            cursor,
+            ticket_id,
+            user["user_id"],
+            "INVESTIGATION_CONFIRMED",
+            "investigation",
+            "Root cause and recovery requirements confirmed",
+            {
+                "contract_version_id": data.contract_version_id,
+                "diagnostic_id": data.diagnostic_id,
+                "profile_key": data.profile_key
+            }
         )
 
         connection.commit()

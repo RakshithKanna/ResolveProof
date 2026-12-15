@@ -1,4 +1,5 @@
 from helpdesk.core.database import get_connection
+from helpdesk.repositories import activity_repository
 
 from helpdesk.engines.classification_engine import (
     classify_incident
@@ -204,6 +205,36 @@ def apply_initial_triage(
         )
     )
 
+    activity_repository.record_event(
+        cursor,
+        ticket_id,
+        None,
+        "TICKET_TRIAGED",
+        "classification",
+        "Initial classification and assignment completed",
+        {
+            "category_id": category_id,
+            "contract_version_id": contract_id,
+            "assigned_engineer_id": engineer_id,
+            "status": status
+        }
+    )
+
+    if engineer_id is not None:
+
+        activity_repository.notify(
+            cursor,
+            engineer_id,
+            ticket_id,
+            f"Ticket #{ticket_id} has been assigned to you."
+        )
+
+        activity_repository.notify_reporter(
+            cursor,
+            ticket_id,
+            f"An engineer has been assigned to ticket #{ticket_id}."
+        )
+
 
 def create_ticket(
     title: str,
@@ -242,6 +273,16 @@ def create_ticket(
 
         ticket_id = cursor.lastrowid
 
+        activity_repository.record_event(
+            cursor,
+            ticket_id,
+            reported_by,
+            "TICKET_CREATED",
+            "tickets",
+            "Employee reported an incident",
+            {"asset_id": asset_id}
+        )
+
         # Automatically classify and assign the incident
         apply_initial_triage(
             cursor,
@@ -275,7 +316,7 @@ def create_ticket(
         connection.close()
 
 
-def classify_existing_ticket(ticket_id: int):
+def classify_existing_ticket(ticket_id: int, requested_by: int):
 
     connection = get_connection()
     cursor = connection.cursor(dictionary=True)
@@ -313,6 +354,15 @@ def classify_existing_ticket(ticket_id: int):
         validate_asset(
             cursor,
             ticket["asset_id"]
+        )
+
+        activity_repository.record_event(
+            cursor,
+            ticket_id,
+            requested_by,
+            "CLASSIFICATION_REQUESTED",
+            "tickets",
+            "Administrator requested ticket classification"
         )
 
         apply_initial_triage(

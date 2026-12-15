@@ -104,7 +104,8 @@ def classify_ticket(
 
     try:
         return ticket_repository.classify_existing_ticket(
-            ticket_id
+            ticket_id,
+            user["user_id"]
         )
 
     except ticket_repository.TicketNotFoundError:

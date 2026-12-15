@@ -1,4 +1,5 @@
 from helpdesk.core.database import get_connection
+from helpdesk.repositories import activity_repository
 
 from helpdesk.repositories.investigation_repository import (
     load_ticket,
@@ -99,6 +100,25 @@ def record_action(
         )
 
         action = cursor.fetchone()
+
+        activity_repository.record_event(
+            cursor,
+            ticket_id,
+            user["user_id"],
+            "CORRECTIVE_ACTION_RECORDED",
+            "corrective_actions",
+            "Corrective action recorded and submitted for verification",
+            {
+                "action_id": action_id,
+                "status": "PENDING_VERIFICATION"
+            }
+        )
+
+        activity_repository.notify_reporter(
+            cursor,
+            ticket_id,
+            f"Ticket #{ticket_id} has been submitted for verification."
+        )
 
         connection.commit()
 
