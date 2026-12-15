@@ -7,6 +7,7 @@ from helpdesk.routers.contracts import router as contracts_router
 from helpdesk.routers.tickets import router as tickets_router
 from helpdesk.routers.diagnostics import router as diagnostics_router
 from helpdesk.routers.investigation import router as investigation_router
+from helpdesk.routers.corrective_actions import router as corrective_actions_router
 
 
 app = FastAPI(
@@ -25,6 +26,7 @@ app.include_router(contracts_router)
 app.include_router(tickets_router)
 app.include_router(diagnostics_router)
 app.include_router(investigation_router)
+app.include_router(corrective_actions_router)
 
 
 @app.get("/")
