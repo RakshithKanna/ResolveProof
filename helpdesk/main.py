@@ -2,6 +2,7 @@ from fastapi import FastAPI
 
 from helpdesk.routers.auth import router as auth_router
 from helpdesk.routers.assets import router as assets_router
+from helpdesk.routers.engineers import router as engineers_router
 
 
 app = FastAPI(
@@ -15,6 +16,7 @@ app = FastAPI(
 
 app.include_router(auth_router)
 app.include_router(assets_router)
+app.include_router(engineers_router)
 
 
 @app.get("/")
