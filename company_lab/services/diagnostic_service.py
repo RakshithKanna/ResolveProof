@@ -8,6 +8,15 @@ from company_lab.database import get_connection
 
 ENV_PATH = Path(__file__).resolve().parents[2] / ".env"
 
+APPROVED_DB_ACCOUNT = "company_lab_app"
+
+APPROVED_PRIVILEGES = {
+    "SELECT",
+    "INSERT",
+    "UPDATE",
+    "DELETE"
+}
+
 
 def get_diagnostic_key():
     key = dotenv_values(ENV_PATH).get(
@@ -19,7 +28,9 @@ def get_diagnostic_key():
         or len(key) != 64
         or any(char not in hexdigits for char in key)
     ):
-        raise RuntimeError("Invalid diagnostic API key configuration")
+        raise RuntimeError(
+            "Invalid diagnostic API key configuration"
+        )
 
     return key
 
@@ -29,7 +40,6 @@ def get_user_access_snapshot(user_id: int):
     cursor = connection.cursor(dictionary=True)
 
     try:
-        # Retrieve employee role and effective permissions
         cursor.execute(
             """
             SELECT
@@ -69,15 +79,16 @@ def get_user_access_snapshot(user_id: int):
             if row["permission_code"] is not None
         ]
 
-        # Retrieve resource access requirements
         cursor.execute(
             """
             SELECT
                 r.resource_key,
                 p.permission_code
             FROM lab_resources r
+
             JOIN lab_permissions p
                 ON r.required_permission_id = p.permission_id
+
             ORDER BY r.resource_key
             """
         )
@@ -89,7 +100,8 @@ def get_user_access_snapshot(user_id: int):
         for resource in resources:
             access_policy.append({
                 "resource_key": resource["resource_key"],
-                "required_permission": resource["permission_code"],
+                "required_permission":
+                    resource["permission_code"],
                 "access_allowed": (
                     bool(user["is_active"])
                     and resource["permission_code"] in permissions
@@ -125,7 +137,6 @@ def check_database():
 
         database_info = cursor.fetchone()
 
-        # Execute a real application database query
         cursor.execute(
             """
             SELECT COUNT(*) AS employee_count
@@ -135,12 +146,48 @@ def check_database():
 
         result = cursor.fetchone()
 
+        account = database_info["database_account"]
+
+        username, host = account.rsplit("@", 1)
+
+        grantee = f"'{username}'@'{host}'"
+
+        # Inspect actual directly granted schema privileges
+        cursor.execute(
+            """
+            SELECT DISTINCT PRIVILEGE_TYPE
+            FROM INFORMATION_SCHEMA.SCHEMA_PRIVILEGES
+            WHERE GRANTEE = %s
+            ORDER BY PRIVILEGE_TYPE
+            """,
+            (grantee,)
+        )
+
+        privileges = {
+            row["PRIVILEGE_TYPE"]
+            for row in cursor.fetchall()
+        }
+
+        unexpected_privileges = (
+            privileges - APPROVED_PRIVILEGES
+        )
+
         return {
             "connected": True,
             "query_successful": True,
-            "database_account": database_info["database_account"],
+            "database_account": account,
             "database_name": database_info["database_name"],
-            "employee_count": result["employee_count"]
+            "employee_count": result["employee_count"],
+
+            "approved_account": (
+                username == APPROVED_DB_ACCOUNT
+            ),
+
+            "schema_privileges": sorted(privileges),
+
+            "unexpected_schema_privileges": sorted(
+                unexpected_privileges
+            )
         }
 
     finally:
