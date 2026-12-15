@@ -1,17 +1,25 @@
 from fastapi import FastAPI
 
+from helpdesk.routers.auth import router as auth_router
+
+
 app = FastAPI(
     title="ResolveProof",
-    description="IT Helpdesk with Automated Resolution Verification",
+    description=(
+        "Smart IT Helpdesk Ticket Management System "
+        "with Automated Resolution Verification"
+    ),
     version="0.1.0"
 )
+
+app.include_router(auth_router)
 
 
 @app.get("/")
 def home():
     return {
         "application": "ResolveProof",
-        "message": "Welcome to ResolveProof"
+        "message": "ResolveProof is running"
     }
 
 
