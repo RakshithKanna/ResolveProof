@@ -1,0 +1,298 @@
+import pytest
+
+from fastapi.testclient import TestClient
+
+from helpdesk.main import app
+
+from helpdesk.core.database import get_connection
+
+from helpdesk.repositories.user_repository import (
+    find_login_user
+)
+
+from helpdesk.repositories.asset_repository import (
+    list_assets
+)
+
+from helpdesk.repositories import ticket_repository
+
+from helpdesk.services.auth_service import (
+    create_access_token
+)
+
+
+client = TestClient(app)
+
+
+def user_id(username):
+
+    user = find_login_user(username)
+
+    assert user is not None
+
+    return user["user_id"]
+
+
+def headers(username):
+
+    token = create_access_token(
+        user_id(username)
+    )
+
+    return {
+        "Authorization": f"Bearer {token}"
+    }
+
+
+@pytest.fixture
+def payload():
+
+    asset = next(
+        item
+        for item in list_assets()
+        if item["asset_name"] == "Company Lab"
+    )
+
+    return {
+        "title": "Cannot access salary records",
+        "description": (
+            "I am unable to access salary records. "
+            "The application returns an access denied error."
+        ),
+        "asset_id": asset["asset_id"]
+    }
+
+
+@pytest.fixture
+def saved_ticket():
+
+    connection = get_connection()
+    cursor = connection.cursor(dictionary=True)
+
+    try:
+        cursor.execute(
+            """
+            SELECT *
+            FROM tickets
+            WHERE title = %s
+                AND reported_by = %s
+            ORDER BY ticket_id DESC
+            LIMIT 1
+            """,
+            (
+                "Cannot access salary records",
+                user_id("priya")
+            )
+        )
+
+        ticket = cursor.fetchone()
+
+        assert ticket is not None, (
+            "Create Priya's demo ticket before testing"
+        )
+
+        return ticket
+
+    finally:
+        cursor.close()
+        connection.close()
+
+
+@pytest.mark.parametrize(
+    "username,visible",
+    [
+        ("priya", True),
+        ("arun", False),
+        ("meera", False),
+        ("helpdesk_admin", True)
+    ]
+)
+def test_ticket_list_visibility(
+    saved_ticket,
+    username,
+    visible
+):
+
+    response = client.get(
+        "/tickets",
+        headers=headers(username)
+    )
+
+    assert response.status_code == 200
+
+    ticket_ids = {
+        ticket["ticket_id"]
+        for ticket in response.json()
+    }
+
+    assert (
+        saved_ticket["ticket_id"] in ticket_ids
+    ) == visible
+
+
+@pytest.mark.parametrize(
+    "username,expected_status",
+    [
+        ("priya", 200),
+        ("arun", 404),
+        ("meera", 404),
+        ("helpdesk_admin", 200)
+    ]
+)
+def test_ticket_detail_visibility(
+    saved_ticket,
+    username,
+    expected_status
+):
+
+    ticket_id = saved_ticket["ticket_id"]
+
+    response = client.get(
+        f"/tickets/{ticket_id}",
+        headers=headers(username)
+    )
+
+    assert response.status_code == expected_status
+
+    if expected_status == 200:
+
+        data = response.json()
+
+        assert data["ticket_id"] == ticket_id
+        assert data["reported_by"] == user_id("priya")
+        assert data["status"] == "OPEN"
+        assert data["assigned_engineer_id"] is None
+
+
+@pytest.mark.parametrize(
+    "username",
+    ["meera", "helpdesk_admin"]
+)
+def test_creation_forbidden(username, payload):
+
+    response = client.post(
+        "/tickets",
+        json=payload,
+        headers=headers(username)
+    )
+
+    assert response.status_code == 403
+
+
+@pytest.mark.parametrize(
+    "method,path",
+    [
+        ("GET", "/tickets"),
+        ("GET", "/tickets/1"),
+        ("POST", "/tickets")
+    ]
+)
+def test_missing_authentication(
+    method,
+    path,
+    payload
+):
+
+    kwargs = {}
+
+    if method == "POST":
+        kwargs["json"] = payload
+
+    response = client.request(
+        method,
+        path,
+        **kwargs
+    )
+
+    assert response.status_code == 401
+
+
+@pytest.mark.parametrize(
+    "changes",
+    [
+        {"title": ""},
+        {"description": "   "},
+        {"status": "VERIFIED_RESOLVED"},
+        {"reported_by": 999},
+        {"assigned_engineer_id": 999}
+    ]
+)
+def test_invalid_ticket_input(payload, changes):
+
+    payload.update(changes)
+
+    response = client.post(
+        "/tickets",
+        json=payload,
+        headers=headers("priya")
+    )
+
+    assert response.status_code == 422
+
+
+def test_unknown_asset(payload):
+
+    payload["asset_id"] = 2147483647
+
+    response = client.post(
+        "/tickets",
+        json=payload,
+        headers=headers("priya")
+    )
+
+    assert response.status_code == 404
+
+
+def test_unknown_ticket():
+
+    response = client.get(
+        "/tickets/2147483647",
+        headers=headers("helpdesk_admin")
+    )
+
+    assert response.status_code == 404
+
+
+def test_create_ticket_identity(
+    monkeypatch,
+    payload,
+    saved_ticket
+):
+
+    expected_user = user_id("priya")
+
+    def simulated_create(
+        title,
+        description,
+        asset_id,
+        reported_by
+    ):
+
+        assert title == payload["title"]
+        assert description == payload["description"]
+        assert asset_id == payload["asset_id"]
+
+        # Identity must come from the authenticated user
+        assert reported_by == expected_user
+
+        return {
+            **saved_ticket,
+            "reported_by": reported_by,
+            "status": "OPEN"
+        }
+
+    monkeypatch.setattr(
+        ticket_repository,
+        "create_ticket",
+        simulated_create
+    )
+
+    response = client.post(
+        "/tickets",
+        json=payload,
+        headers=headers("priya")
+    )
+
+    assert response.status_code == 201
+    assert response.json()["reported_by"] == expected_user
+    assert response.json()["status"] == "OPEN"
