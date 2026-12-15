@@ -91,3 +91,36 @@ def read_ticket(
         )
 
     return ticket
+
+
+@router.post(
+    "/{ticket_id}/classify",
+    response_model=TicketRead
+)
+def classify_ticket(
+    ticket_id: int = Path(gt=0, le=2147483647),
+    user: dict = Depends(require_roles("admin"))
+):
+
+    try:
+        return ticket_repository.classify_existing_ticket(
+            ticket_id
+        )
+
+    except ticket_repository.TicketNotFoundError:
+        raise HTTPException(
+            status_code=404,
+            detail="Ticket not found"
+        )
+
+    except ticket_repository.AssetUnavailableError:
+        raise HTTPException(
+            status_code=404,
+            detail="Active asset not found"
+        )
+
+    except ticket_repository.TicketStateError as error:
+        raise HTTPException(
+            status_code=409,
+            detail=str(error)
+        )

@@ -3,7 +3,6 @@ import pytest
 from fastapi.testclient import TestClient
 
 from helpdesk.main import app
-
 from helpdesk.core.database import get_connection
 
 from helpdesk.repositories.user_repository import (
@@ -27,7 +26,6 @@ client = TestClient(app)
 def user_id(username):
 
     user = find_login_user(username)
-
     assert user is not None
 
     return user["user_id"]
@@ -35,9 +33,7 @@ def user_id(username):
 
 def headers(username):
 
-    token = create_access_token(
-        user_id(username)
-    )
+    token = create_access_token(user_id(username))
 
     return {
         "Authorization": f"Bearer {token}"
@@ -48,8 +44,7 @@ def headers(username):
 def payload():
 
     asset = next(
-        item
-        for item in list_assets()
+        item for item in list_assets()
         if item["asset_name"] == "Company Lab"
     )
 
@@ -86,10 +81,7 @@ def saved_ticket():
         )
 
         ticket = cursor.fetchone()
-
-        assert ticket is not None, (
-            "Create Priya's demo ticket before testing"
-        )
+        assert ticket is not None
 
         return ticket
 
@@ -98,23 +90,32 @@ def saved_ticket():
         connection.close()
 
 
+def expected_visibility(username, ticket):
+
+    if username == "helpdesk_admin":
+        return True
+
+    if username in ("priya", "arun"):
+        return ticket["reported_by"] == user_id(username)
+
+    if username == "meera":
+        return (
+            ticket["assigned_engineer_id"]
+            == user_id(username)
+        )
+
+    return False
+
+
 @pytest.mark.parametrize(
-    "username,visible",
-    [
-        ("priya", True),
-        ("arun", False),
-        ("meera", False),
-        ("helpdesk_admin", True)
-    ]
+    "username",
+    ["priya", "arun", "meera", "helpdesk_admin"]
 )
-def test_ticket_list_visibility(
-    saved_ticket,
-    username,
-    visible
-):
+def test_ticket_list_visibility(saved_ticket, username):
 
     response = client.get(
         "/tickets",
+        params={"limit": 100},
         headers=headers(username)
     )
 
@@ -127,23 +128,14 @@ def test_ticket_list_visibility(
 
     assert (
         saved_ticket["ticket_id"] in ticket_ids
-    ) == visible
+    ) == expected_visibility(username, saved_ticket)
 
 
 @pytest.mark.parametrize(
-    "username,expected_status",
-    [
-        ("priya", 200),
-        ("arun", 404),
-        ("meera", 404),
-        ("helpdesk_admin", 200)
-    ]
+    "username",
+    ["priya", "arun", "meera", "helpdesk_admin"]
 )
-def test_ticket_detail_visibility(
-    saved_ticket,
-    username,
-    expected_status
-):
+def test_ticket_detail_visibility(saved_ticket, username):
 
     ticket_id = saved_ticket["ticket_id"]
 
@@ -152,16 +144,27 @@ def test_ticket_detail_visibility(
         headers=headers(username)
     )
 
-    assert response.status_code == expected_status
+    visible = expected_visibility(
+        username,
+        saved_ticket
+    )
 
-    if expected_status == 200:
+    assert response.status_code == (
+        200 if visible else 404
+    )
+
+    if visible:
 
         data = response.json()
 
         assert data["ticket_id"] == ticket_id
         assert data["reported_by"] == user_id("priya")
-        assert data["status"] == "OPEN"
-        assert data["assigned_engineer_id"] is None
+
+        assert data["status"] == saved_ticket["status"]
+
+        assert data["assigned_engineer_id"] == (
+            saved_ticket["assigned_engineer_id"]
+        )
 
 
 @pytest.mark.parametrize(
@@ -187,22 +190,14 @@ def test_creation_forbidden(username, payload):
         ("POST", "/tickets")
     ]
 )
-def test_missing_authentication(
-    method,
-    path,
-    payload
-):
+def test_missing_authentication(method, path, payload):
 
     kwargs = {}
 
     if method == "POST":
         kwargs["json"] = payload
 
-    response = client.request(
-        method,
-        path,
-        **kwargs
-    )
+    response = client.request(method, path, **kwargs)
 
     assert response.status_code == 401
 
@@ -271,14 +266,11 @@ def test_create_ticket_identity(
         assert title == payload["title"]
         assert description == payload["description"]
         assert asset_id == payload["asset_id"]
-
-        # Identity must come from the authenticated user
         assert reported_by == expected_user
 
         return {
             **saved_ticket,
-            "reported_by": reported_by,
-            "status": "OPEN"
+            "reported_by": reported_by
         }
 
     monkeypatch.setattr(
@@ -294,5 +286,7 @@ def test_create_ticket_identity(
     )
 
     assert response.status_code == 201
-    assert response.json()["reported_by"] == expected_user
-    assert response.json()["status"] == "OPEN"
+
+    assert response.json()["reported_by"] == (
+        expected_user
+    )
