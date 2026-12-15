@@ -45,10 +45,19 @@ def read_resource(
             detail="Insufficient permissions"
         )
 
+    # Check whether the resource contains usable data
+    content = resource["resource_content"]
+
+    if not content or not content.strip():
+        raise HTTPException(
+            status_code=503,
+            detail="Resource content unavailable"
+        )
+
     response.headers["Cache-Control"] = "no-store"
 
     return {
         "resource_key": resource["resource_key"],
         "resource_name": resource["resource_name"],
-        "content": resource["resource_content"]
+        "content": content
     }
