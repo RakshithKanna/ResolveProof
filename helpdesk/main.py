@@ -1,5 +1,4 @@
 from fastapi import FastAPI
-from helpdesk.routers.activity import router as activity_router
 
 from helpdesk.routers.auth import router as auth_router
 from helpdesk.routers.assets import router as assets_router
@@ -9,6 +8,8 @@ from helpdesk.routers.tickets import router as tickets_router
 from helpdesk.routers.diagnostics import router as diagnostics_router
 from helpdesk.routers.investigation import router as investigation_router
 from helpdesk.routers.corrective_actions import router as corrective_actions_router
+from helpdesk.routers.activity import router as activity_router
+from helpdesk.routers.verification import router as verification_router
 
 
 app = FastAPI(
@@ -29,6 +30,7 @@ app.include_router(diagnostics_router)
 app.include_router(investigation_router)
 app.include_router(corrective_actions_router)
 app.include_router(activity_router)
+app.include_router(verification_router)
 
 
 @app.get("/")
