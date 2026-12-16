@@ -10,6 +10,7 @@ from helpdesk.routers.investigation import router as investigation_router
 from helpdesk.routers.corrective_actions import router as corrective_actions_router
 from helpdesk.routers.activity import router as activity_router
 from helpdesk.routers.verification import router as verification_router
+from helpdesk.routers.frontend import router as frontend_router
 
 
 app = FastAPI(
@@ -31,6 +32,7 @@ app.include_router(investigation_router)
 app.include_router(corrective_actions_router)
 app.include_router(activity_router)
 app.include_router(verification_router)
+app.include_router(frontend_router)
 
 
 @app.get("/")
