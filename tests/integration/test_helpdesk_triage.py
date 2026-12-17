@@ -69,26 +69,23 @@ def asset_id():
 
 
 @pytest.fixture
-def demo_ticket():
+def demo_ticket(rollback_connection, asset_id):
 
-    connection = get_connection()
-    cursor = connection.cursor(dictionary=True)
+    # Exercise real triage in the same transaction as the ticket API calls.
+    created = ticket_repository.create_ticket(
+        title="Cannot access salary records",
+        description="Access denied to salary records.",
+        asset_id=asset_id,
+        reported_by=user_id("priya")
+    )
+
+    cursor = rollback_connection.cursor(dictionary=True)
 
     try:
 
         cursor.execute(
-            """
-            SELECT *
-            FROM tickets
-            WHERE title = %s
-                AND reported_by = %s
-            ORDER BY ticket_id DESC
-            LIMIT 1
-            """,
-            (
-                "Cannot access salary records",
-                user_id("priya")
-            )
+            "SELECT * FROM tickets WHERE ticket_id = %s",
+            (created["ticket_id"],)
         )
 
         ticket = cursor.fetchone()
@@ -98,7 +95,6 @@ def demo_ticket():
 
     finally:
         cursor.close()
-        connection.close()
 
 
 class TestConnection:
