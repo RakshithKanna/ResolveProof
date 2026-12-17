@@ -6,6 +6,8 @@ from pydantic import (
     Field
 )
 
+from helpdesk.schemas.incident_scope import IncidentScopeRead, ReportedScope
+
 
 class TicketCreate(BaseModel):
 
@@ -30,6 +32,9 @@ class TicketCreate(BaseModel):
         le=2147483647
     )
 
+    # V1.0 clients omit this field. Only an explicit choice records scope.
+    incident_scope: ReportedScope | None = None
+
 
 class TicketRead(BaseModel):
 
@@ -38,6 +43,7 @@ class TicketRead(BaseModel):
     description: str
     reported_by: int
     asset_id: int
+    incident_scope: IncidentScopeRead | None
 
     assigned_engineer_id: int | None
 

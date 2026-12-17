@@ -225,6 +225,36 @@ def test_invalid_ticket_input(payload, changes):
     assert response.status_code == 422
 
 
+@pytest.mark.parametrize("scope", [
+    {"kind": "RESOURCE", "resource_key": "outside_catalogue", "operation": "READ"},
+    {"kind": "RESOURCE", "resource_key": "../salary_records", "operation": "READ"},
+    {"kind": "RESOURCE", "resource_key": "salary_records", "operation": "EXPORT"},
+    {"kind": "RESOURCE", "resource_key": "salary_records"},
+    {"kind": "UNSUPPORTED", "resource_key": "employee_records"},
+    {"kind": "UNKNOWN", "company_user_id": 42},
+    {"kind": "UNKNOWN", "affected_mapping_id": 5},
+    {"kind": "UNKNOWN", "revision": 1},
+    {"kind": "UNKNOWN", "expected_permissions": ["salary.read"]},
+])
+def test_reject_invalid_scope(payload, scope):
+    response = client.post(
+        "/tickets", headers=headers("priya"), json={**payload, "incident_scope": scope}
+    )
+    assert response.status_code == 422
+
+
+@pytest.mark.parametrize("username,expected", [
+    (None, 401), ("meera", 403), ("helpdesk_admin", 403)
+])
+def test_scoped_report_requires_employee(payload, username, expected):
+    response = client.post(
+        "/tickets",
+        headers=headers(username) if username else {},
+        json={**payload, "incident_scope": {"kind": "UNKNOWN"}}
+    )
+    assert response.status_code == expected
+
+
 def test_unknown_asset(payload):
 
     payload["asset_id"] = 2147483647
@@ -260,9 +290,11 @@ def test_create_ticket_identity(
         title,
         description,
         asset_id,
-        reported_by
+        reported_by,
+        incident_scope
     ):
 
+        assert incident_scope is None
         assert title == payload["title"]
         assert description == payload["description"]
         assert asset_id == payload["asset_id"]
@@ -270,6 +302,7 @@ def test_create_ticket_identity(
 
         return {
             **saved_ticket,
+            "incident_scope": None,
             "reported_by": reported_by
         }
 

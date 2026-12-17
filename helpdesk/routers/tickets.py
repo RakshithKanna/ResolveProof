@@ -37,8 +37,12 @@ def report_incident(
             title=data.title,
             description=data.description,
             asset_id=data.asset_id,
-            reported_by=user["user_id"]
+            reported_by=user["user_id"],
+            incident_scope=data.incident_scope
         )
+
+    except ticket_repository.InvalidScopeError as error:
+        raise HTTPException(status_code=422, detail=str(error)) from error
 
     except ticket_repository.AssetUnavailableError:
         raise HTTPException(

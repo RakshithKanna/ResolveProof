@@ -1,5 +1,6 @@
 from helpdesk.core.database import get_connection
 from helpdesk.repositories import activity_repository
+from helpdesk.schemas.incident_scope import ReportedScope
 
 from helpdesk.engines.classification_engine import (
     classify_incident
@@ -7,6 +8,10 @@ from helpdesk.engines.classification_engine import (
 
 
 class AssetUnavailableError(ValueError):
+    pass
+
+
+class InvalidScopeError(ValueError):
     pass
 
 
@@ -24,6 +29,10 @@ COLUMNS = """
     description,
     reported_by,
     asset_id,
+    JSON_UNQUOTE(JSON_EXTRACT(incident_scope, '$.kind')) AS scope_kind,
+    affected_resource_key,
+    affected_operation,
+    scope_revision,
     assigned_engineer_id,
     suggested_category_id,
     confirmed_category_id,
@@ -35,11 +44,29 @@ COLUMNS = """
 """
 
 
+def ticket_with_scope(row):
+    """Expose only the public selection, never internal JSON or inferred values."""
+    if row is None:
+        return None
+
+    revision = row.pop("scope_revision")
+    kind = row.pop("scope_kind")
+    resource = row.pop("affected_resource_key")
+    operation = row.pop("affected_operation")
+    row["incident_scope"] = None if revision == 0 else {
+        "kind": kind,
+        "resource_key": resource,
+        "operation": operation,
+        "revision": revision
+    }
+    return row
+
+
 def validate_asset(cursor, asset_id):
 
     cursor.execute(
         """
-        SELECT asset_id
+        SELECT asset_id, base_url
         FROM assets
         WHERE asset_id = %s
             AND is_active = TRUE
@@ -48,10 +75,12 @@ def validate_asset(cursor, asset_id):
         (asset_id,)
     )
 
-    if cursor.fetchone() is None:
+    asset = cursor.fetchone()
+    if asset is None:
         raise AssetUnavailableError(
             "Active asset not found"
         )
+    return asset
 
 
 def load_classification_rules(cursor):
@@ -240,7 +269,8 @@ def create_ticket(
     title: str,
     description: str,
     asset_id: int,
-    reported_by: int
+    reported_by: int,
+    incident_scope: ReportedScope | None = None
 ):
 
     connection = get_connection()
@@ -248,7 +278,17 @@ def create_ticket(
 
     try:
 
-        validate_asset(cursor, asset_id)
+        asset = validate_asset(cursor, asset_id)
+        event_details = {"asset_id": asset_id}
+        if incident_scope is not None:
+            try:
+                incident_scope.validate_for_asset(asset["base_url"])
+            except ValueError as error:
+                raise InvalidScopeError(str(error)) from error
+            event_details["incident_scope"] = {
+                **incident_scope.model_dump(),
+                "revision": 1
+            }
 
         cursor.execute(
             """
@@ -258,16 +298,24 @@ def create_ticket(
                 reported_by,
                 asset_id,
                 status,
-                ticket_parameters
+                ticket_parameters,
+                affected_resource_key,
+                affected_operation,
+                incident_scope,
+                scope_revision
             )
-            VALUES (%s, %s, %s, %s, 'OPEN', %s)
+            VALUES (%s, %s, %s, %s, 'OPEN', %s, %s, %s, %s, %s)
             """,
             (
                 title,
                 description,
                 reported_by,
                 asset_id,
-                "{}"
+                "{}",
+                incident_scope.resource_key if incident_scope else None,
+                incident_scope.operation if incident_scope else None,
+                incident_scope.model_dump_json() if incident_scope else None,
+                1 if incident_scope else 0
             )
         )
 
@@ -280,7 +328,7 @@ def create_ticket(
             "TICKET_CREATED",
             "tickets",
             "Employee reported an incident",
-            {"asset_id": asset_id}
+            event_details
         )
 
         # Automatically classify and assign the incident
@@ -301,7 +349,7 @@ def create_ticket(
             (ticket_id,)
         )
 
-        ticket = cursor.fetchone()
+        ticket = ticket_with_scope(cursor.fetchone())
 
         connection.commit()
 
@@ -382,7 +430,7 @@ def classify_existing_ticket(ticket_id: int, requested_by: int):
             (ticket_id,)
         )
 
-        result = cursor.fetchone()
+        result = ticket_with_scope(cursor.fetchone())
 
         connection.commit()
 
@@ -438,7 +486,7 @@ def list_tickets(
             (*parameters, limit, offset)
         )
 
-        return cursor.fetchall()
+        return [ticket_with_scope(row) for row in cursor.fetchall()]
 
     finally:
         cursor.close()
@@ -470,7 +518,7 @@ def get_ticket(
             (ticket_id, *parameters)
         )
 
-        return cursor.fetchone()
+        return ticket_with_scope(cursor.fetchone())
 
     finally:
         cursor.close()

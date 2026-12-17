@@ -1,3 +1,5 @@
+import json
+
 import pytest
 
 from fastapi.testclient import TestClient
@@ -469,6 +471,8 @@ def test_classify_existing_open_ticket(
 
     ticket = response.json()
 
+    # This legacy row was inserted without any scope fields.
+    assert ticket["incident_scope"] is None
     assert ticket["status"] == "ASSIGNED"
 
     assert ticket["assigned_engineer_id"] == (
@@ -478,3 +482,103 @@ def test_classify_existing_open_ticket(
     assert ticket["suggested_category_id"] == (
         category_ids["ACCESS_PERMISSION"]
     )
+
+
+@pytest.mark.parametrize("scope", [
+    {"kind": "RESOURCE", "resource_key": "company_notices", "operation": "READ"},
+    {"kind": "UNKNOWN"},
+    {"kind": "UNSUPPORTED"},
+    None,  # Unchanged V1.0 request
+])
+def test_scope_survives_triage(rollback_connection, asset_id, category_ids, scope):
+    payload = {
+        "asset_id": asset_id,
+        "title": "Cannot view notices",
+        "description": "Access denied when opening notices."
+    }
+    if scope is not None:
+        payload["incident_scope"] = scope
+    response = client.post("/tickets", json=payload, headers=headers("priya"))
+    assert response.status_code == 201
+    ticket = response.json()
+    ticket_id = ticket["ticket_id"]
+    expected = None if scope is None else {
+        "resource_key": None, "operation": None, **scope, "revision": 1
+    }
+    assert ticket["incident_scope"] == expected
+    assert ticket["reported_by"] == user_id("priya")
+    assert ticket["status"] == "ASSIGNED"
+    assert ticket["assigned_engineer_id"] == user_id("meera")
+    assert ticket["suggested_category_id"] == category_ids["ACCESS_PERMISSION"]
+    assert ticket["description"] == payload["description"]
+
+    with rollback_connection.cursor(dictionary=True) as cursor:
+        cursor.execute(
+            """SELECT affected_resource_key, affected_operation, incident_scope,
+                      scope_revision, ticket_parameters, event_details
+               FROM tickets JOIN audit_logs USING (ticket_id)
+               WHERE ticket_id = %s AND event_type = 'TICKET_CREATED'""",
+            (ticket_id,)
+        )
+        row = cursor.fetchone()
+        assert row["scope_revision"] == (1 if scope else 0)
+        assert row["affected_resource_key"] == (scope or {}).get("resource_key")
+        assert row["affected_operation"] == (scope or {}).get("operation")
+        assert json.loads(row["ticket_parameters"]) == {}
+        if scope:
+            assert json.loads(row["incident_scope"]) == {
+                "resource_key": None, "operation": None, **scope
+            }
+        else:
+            assert row["incident_scope"] is None
+        assert json.loads(row["event_details"]).get("incident_scope") == expected
+
+    for username in ("priya", "meera", "helpdesk_admin", "arun", "vikram"):
+        auth = headers(username)
+        detail = client.get(f"/tickets/{ticket_id}", headers=auth)
+        listing = client.get("/tickets", headers=auth)
+        assert listing.status_code == 200
+        matches = [item for item in listing.json() if item["ticket_id"] == ticket_id]
+        if username in ("arun", "vikram"):
+            assert detail.status_code == 404
+            assert not matches
+        else:
+            assert detail.status_code == 200
+            assert detail.json() == ticket
+            assert matches == [ticket]
+
+
+def test_scope_survives_reclassification(rollback_connection, asset_id):
+    response = client.post("/tickets", headers=headers("priya"), json={
+        "asset_id": asset_id,
+        "title": "Unexpected screen",
+        "description": "A blank page appears.",
+        "incident_scope": {"kind": "UNSUPPORTED"}
+    })
+    assert response.status_code == 201
+    ticket = response.json()
+    assert ticket["status"] == "OPEN"
+    result = client.post(
+        f"/tickets/{ticket['ticket_id']}/classify", headers=headers("helpdesk_admin")
+    )
+    assert result.status_code == 200
+    assert result.json()["incident_scope"] == ticket["incident_scope"]
+
+
+def test_resource_must_belong_to_locked_asset(rollback_connection, asset_id):
+    with rollback_connection.cursor() as cursor:
+        cursor.execute("SELECT COUNT(*) FROM tickets")
+        before = cursor.fetchone()
+        cursor.execute(
+            "UPDATE assets SET base_url = %s WHERE asset_id = %s",
+            ("https://example.invalid", asset_id)
+        )
+        response = client.post("/tickets", headers=headers("priya"), json={
+            "asset_id": asset_id, "title": "Problem", "description": "Read failed",
+            "incident_scope": {
+                "kind": "RESOURCE", "resource_key": "salary_records", "operation": "READ"
+            }
+        })
+        assert response.status_code == 422
+        cursor.execute("SELECT COUNT(*) FROM tickets")
+        assert cursor.fetchone() == before
