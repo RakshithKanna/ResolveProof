@@ -5,6 +5,7 @@ import httpx
 
 from dotenv import dotenv_values
 
+from helpdesk.core.resource_catalog import APPROVED_BASE_URL
 from helpdesk.schemas.diagnostic import (
     ApplicationHealth,
     DiagnosticHealth,
@@ -14,8 +15,6 @@ from helpdesk.schemas.diagnostic import (
 
 
 ENV_PATH = Path(__file__).resolve().parents[2] / ".env"
-
-APPROVED_BASE_URL = "http://127.0.0.1:8001"
 
 
 class DiagnosticConfigurationError(ValueError):

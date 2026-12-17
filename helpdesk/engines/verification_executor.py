@@ -2,9 +2,9 @@ import httpx
 
 from dotenv import dotenv_values
 
+from helpdesk.core.resource_catalog import APPROVED_BASE_URL, supports_operation
 from helpdesk.engines.diagnostic_engine import (
     ENV_PATH,
-    APPROVED_BASE_URL,
     get_diagnostic_key,
     DiagnosticConfigurationError
 )
@@ -281,14 +281,7 @@ def resource_check(client, base_url, check):
 
     resource_key = parameters["resource_key"]
 
-    allowed_resources = {
-        "company_notices",
-        "employee_records",
-        "salary_records",
-        "system_settings"
-    }
-
-    if resource_key not in allowed_resources:
+    if not supports_operation(base_url, resource_key, "READ"):
 
         raise CheckUnavailable(
             "Unsupported resource key"

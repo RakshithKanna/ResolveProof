@@ -1,6 +1,7 @@
 import json
 
 from helpdesk.core.database import get_connection
+from helpdesk.core.resource_catalog import APPROVED_BASE_URL
 from helpdesk.repositories import activity_repository
 
 from helpdesk.core.recovery_profiles import (
@@ -198,7 +199,7 @@ def confirm_investigation(ticket_id, user, data):
             """,
             (
                 ticket["asset_id"],
-                "http://127.0.0.1:8001"
+                APPROVED_BASE_URL
             )
         )
 

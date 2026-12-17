@@ -8,6 +8,7 @@ from fastapi import (
 )
 
 from helpdesk.routers.auth import require_roles
+from helpdesk.core.resource_catalog import Resource, resources_for
 
 from helpdesk.schemas.asset import (
     AssetCreate,
@@ -92,3 +93,15 @@ def read_asset(
         )
 
     return asset
+
+
+@router.get("/{asset_id}/resources", response_model=list[Resource])
+def read_resources(
+    asset_id: int = Path(gt=0, le=2147483647),
+    user: dict = Depends(require_roles("employee", "engineer", "admin"))
+):
+    """Offer reportable resources without disclosing any user's access."""
+    asset = asset_repository.get_asset(asset_id)
+    if not asset or not asset["is_active"]:
+        raise HTTPException(status_code=404, detail="Active asset not found")
+    return list(resources_for(asset["base_url"]))
