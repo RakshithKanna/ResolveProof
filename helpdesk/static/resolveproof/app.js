@@ -131,11 +131,76 @@ function createTicketForm(assets) {
   const title = input('text', { required: true, maxLength: 100 });
   const description = textarea({ required: true, maxLength: 2000 });
   const asset = select(assets.map(a => [a.asset_id, a.asset_name]), 'Choose application');
-  return panel('Report an incident', el('p','Describe the issue as clearly as possible. ResolveProof will attempt initial classification and assignment.','small'), form(async () => {
-    const created = await api('/tickets', { method: 'POST', body: { title: title.value, description: description.value, asset_id: Number(asset.value) } });
+  const fields = box('stack');
+  const guidance = el('p', 'Choose an application to see its resources.', 'small');
+  guidance.setAttribute('role', 'status');
+  const submit = formButton('Submit incident');
+  submit.disabled = true;
+  let requestId = 0;
+  let resource, operation;
+
+  asset.addEventListener('change', async () => {
+    const current = ++requestId;
+    fields.replaceChildren();
+    operation = null;
+    submit.disabled = true;
+    guidance.textContent = 'Loading resources…';
+    let resources = [];
+    try {
+      resources = await api(`/assets/${asset.value}/resources`);
+      if (current !== requestId) return;
+      guidance.textContent = resources.length
+        ? 'If the resource or action is missing, choose “Other” and describe what you tried.'
+        : 'No resources are listed. You can still describe the issue below.';
+    } catch (error) {
+      if (current !== requestId) return;
+      if (!state.user) { message(error.message, 'error'); return; }
+      guidance.textContent = 'Resources could not be loaded. You can still report the issue.';
+      fields.append(button('Retry loading resources', () => asset.dispatchEvent(new Event('change'))));
+    }
+    resource = select([
+      ...resources.map(r => [r.resource_key, r.display_name]),
+      ['UNKNOWN', 'I’m not sure'],
+      ['UNSUPPORTED', 'Other resource or action']
+    ], 'Choose a resource');
+    const actions = box('stack');
+    fields.append(label('Affected resource', resource), actions);
+    resource.addEventListener('change', () => {
+      actions.replaceChildren();
+      const selected = resources.find(r => r.resource_key === resource.value);
+      operation = null;
+      if (selected) {
+        operation = select(selected.operations.map(code => [code, operationLabel(code)]), 'Choose an action');
+        actions.append(label('Affected operation', operation));
+      }
+    });
+    submit.disabled = false;
+  });
+
+  return panel('Report an incident', form(async () => {
+    if (submit.disabled) return;
+    const incident_scope = operation
+      ? { kind: 'RESOURCE', resource_key: resource.value, operation: operation.value }
+      : { kind: resource.value };
+    const created = await api('/tickets', {
+      method: 'POST',
+      body: { title: title.value, description: description.value, asset_id: Number(asset.value), incident_scope }
+    });
     await showTicket(created.ticket_id);
     message(`Ticket #${created.ticket_id} created.`, 'success');
-  }, label('Affected application', asset), label('Incident title', title), label('Description', description), formButton('Submit incident')));
+  }, label('Affected application', asset), guidance, fields, label('Incident title', title),
+  label('Description and symptoms', description), submit));
+}
+function operationLabel(code) {
+  return code === 'READ' ? 'Read / view' : statusText(code);
+}
+function reportedScope(scope) {
+  if (!scope) return fact('Reported scope', 'Not recorded');
+  if (scope.kind === 'UNKNOWN') return fact('Reported scope', 'Reporter was unsure');
+  if (scope.kind === 'UNSUPPORTED') return fact('Reported scope', 'Other resource or action');
+  const name = scope.resource_key.replaceAll('_', ' ');
+  return box('facts', fact('Affected resource', name[0].toUpperCase() + name.slice(1)),
+    fact('Affected operation', operationLabel(scope.operation)));
 }
 async function showTickets(offset = state.ticketOffset) {
   activate('tickets');
@@ -174,6 +239,7 @@ async function showTicket(id) {
   const assets = await api('/assets');
   const asset = assets.find(a => a.asset_id === t.asset_id);
   const heading = panel(`#${t.ticket_id} · ${t.title}`, box('toolbar',status(t.status),button('Refresh ticket',()=>showTicket(id))), el('p',t.description,'description'), box('facts',fact('Application',asset?.asset_name || `Asset #${t.asset_id}`),fact('Reported by',`User #${t.reported_by}`),fact('Assigned engineer',t.assigned_engineer_id ? `Engineer #${t.assigned_engineer_id}` : 'Unassigned'),fact('Created',when(t.created_at)),fact('Updated',when(t.updated_at)),fact('Suggested category ID',t.suggested_category_id),fact('Confirmed contract ID',t.confirmed_contract_version_id)));
+  heading.append(reportedScope(t.incident_scope));
   activate('tickets');
   const back = box('toolbar',button('← Back to tickets',()=>showTickets()));
   if (isEmployee()) {
