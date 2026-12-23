@@ -1,114 +1,94 @@
 # ResolveProof
 
-**Smart IT Helpdesk Ticket Management System with Automated Resolution Verification**
+**V1.1 development build on `dev`.** The approved [V1.0 release source](https://github.com/RakshithKanna/ResolveProof/tree/v1.0.0) remains separate. V1.1 awaits personal acceptance.
 
-ResolveProof is a local, rule-based helpdesk prototype that evaluates functional recovery and security requirements before accepting a recorded repair. Its core is a reusable, versioned resolution contract and evidence-based verification engine.
+ResolveProof is a local helpdesk that verifies repairs against a fictional application, Company Lab. An employee reports a specific read, an assigned engineer records evidence and a repair, and the server checks the same resource using the mapped account. For example, a successful salary read cannot close a failed employee-records read. A failed control also blocks closure.
 
-## Problem and approach
+[Review PDF](docs/ResolveProof-V1.1-review.pdf) · [Technical report and demonstration](docs/V1.1-report.md) · [Architecture and workflow](docs/diagrams/architecture.md) · [ER diagram](docs/diagrams/er_diagram.md) · [443 case results](docs/evidence/results.md) · [Browser evidence](docs/evidence/browser.txt)
 
-A repair can restore functionality while accidentally introducing excessive access. An engineer's statement that an issue is fixed is not independent evidence of recovery. ResolveProof collects diagnostic evidence, binds approved recovery requirements, executes checks against a target application and records expected versus observed results before changing a ticket to `VERIFIED_RESOLVED`.
+![V1.1 ticket intake in Edge](docs/evidence/intake.png)
 
-## Features
+## Independent review environments
 
-- Employee, engineer and administrator workspaces with JWT authentication and role/object-level authorization.
-- Incident reporting, rule-based classification, workload-based initial assignment and provisional contract selection.
-- Authorized diagnostic API calls with persistent evidence history.
-- Engineer investigation, predefined approved recovery profiles, immutable contract versions and corrective action history.
-- Nine supported functional and security check functions; passed, failed and inconclusive outcomes.
-- Verification attempts, per-check evidence, notifications and append-only application audit history.
-- Local Company Lab application with reproducible access, application-content and database configuration faults.
+Use Windows PowerShell in the repository root on `dev`. The review helper requires Git, Python 3.13, and the MySQL 8.0 binaries including `mysqld`, `mysql` and `mysqldump`. Tested on MySQL 8.0.42. The default binary directory is `C:\Program Files\MySQL\MySQL Server 8.0\bin`. Set `$env:MYSQL_BIN` to a different installation directory if needed. Keep all ports below free. No paid service or AI model is involved.
 
-## Architecture
+| Environment | Helpdesk | Company Lab | MySQL | Local files |
+| --- | --- | --- | --- | --- |
+| Tag export | [8000/app](http://127.0.0.1:8000/app) | [8001/docs](http://127.0.0.1:8001/docs) | 13310 | `.review\v10` |
+| V1.1 development snapshot | [8110/app](http://127.0.0.1:8110/app) | [8111/docs](http://127.0.0.1:8111/docs) | 13311 | `.review\v11` |
+| Disposable regression | In-process | Test transports | 13312 | `.review\test` |
 
-```mermaid
-flowchart LR
-    B[Browser: HTML CSS JS] <-->|HTTP JSON JWT| H[ResolveProof FastAPI :8000]
-    H <--> D[(resolveproof_db)]
-    H --> E[Diagnostic and verification engines]
-    E <-->|Authorized HTTP APIs| C[Company Lab FastAPI :8001]
-    C <--> L[(company_lab_db)]
-    F[Local fault simulators] --> C
-```
+### One-time setup on a new checkout
 
-See [architecture](docs/diagrams/architecture.md) and [ER diagram](docs/diagrams/er_diagram.md).
-
-## Workflow
-
-Report incident → classify and assign → collect diagnostics → confirm investigation and approved contract parameters → engineer repairs the target → record corrective action → run verification → persist evidence and update status.
-
-| Verification outcome | Ticket status | Next action |
-|---|---|---|
-| PASSED | VERIFIED_RESOLVED | All mandatory checks passed |
-| FAILED | VERIFICATION_FAILED | Record another corrective action |
-| INCONCLUSIVE | EVIDENCE_REQUIRED | Obtain evidence and retry |
-
-## Technology stack
-
-Python, FastAPI, Uvicorn, MySQL, mysql-connector-python, HTTPX, Pydantic, Argon2id, PyJWT, python-dotenv, Pytest, HTML, CSS and JavaScript. No AI/ML or paid cloud services are required.
-
-## Local setup
-
-Prerequisites: Python, MySQL Server, Git and a terminal. The project was developed on Windows. Run from the repository root.
+Skip these commands for instances that already have a `ready` file. Initialization creates databases and starts each private MySQL process. It refuses to replace an existing directory. It leaves the installed server, repository `.env` and original release alone.
 
 ```powershell
-python -m venv .venv
-.\.venv\Scripts\Activate.ps1
-python -m pip install -r requirements.txt
+git branch --show-current
+git rev-parse --verify refs/tags/v1.0.0
+py -3.13 -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+.\.venv\Scripts\python.exe scripts\review.py v10 init
+.\.venv\Scripts\python.exe scripts\review.py v11 init
 ```
 
-Before launching a fresh clone, initialize both local MySQL databases, tables, seed records and restricted database users using the repository's database setup scripts and original installation instructions. Configure the local `.env` with database credentials, distinct JWT secrets, diagnostic API key and authorized fictional Company Lab test-account passwords. Never commit these values. The existing installation's `.env` and database setup may be reused; this release does not reset them.
+### Launch an existing environment
 
-In separate activated terminals:
+Use a separate PowerShell terminal for each version you want to run. Skip `start` immediately after `init` or whenever that private server is already running. The copies in this workspace are initialized. The following commands assume they have been stopped.
+
+**V1.0** uses the unmodified tag export. Its original application pins the lab to port 8001.
 
 ```powershell
-python -m uvicorn helpdesk.main:app --host 127.0.0.1 --port 8000
+.\.venv\Scripts\python.exe scripts\review.py v10 start
+.\.venv\Scripts\python.exe scripts\review.py v10 serve
 ```
+
+**V1.1** uses a copy of the development sources. With the web processes stopped, `sync` refreshes source files without resetting database records or replacing the generated environment. It does not apply subsequent schema migrations.
 
 ```powershell
-python -m uvicorn company_lab.main:app --host 127.0.0.1 --port 8001
+.\.venv\Scripts\python.exe scripts\review.py v11 start
+.\.venv\Scripts\python.exe scripts\review.py v11 sync
+.\.venv\Scripts\python.exe scripts\review.py v11 serve
 ```
 
-- ResolveProof UI: http://127.0.0.1:8000/app
-- ResolveProof API docs: http://127.0.0.1:8000/docs
-- Company Lab API docs: http://127.0.0.1:8001/docs
+Use `priya` or `arun` for employees, `meera` or `vikram` for engineers, and `helpdesk_admin` for administration. Read `REVIEW_PASSWORD` privately in the relevant `.review\<instance>\src\.env`. Each sandbox has one locally generated Helpdesk demo password shared by its five fictional roles. Company Lab credentials are separate. Never publish these files, backups or server directories. In a fresh V1.1 demo, first link the two employees as described in the [walkthrough](docs/V1.1-report.md#demonstration-walkthrough).
 
-Use the seeded local ResolveProof accounts (`priya`, `arun`, `meera`, `vikram`, `helpdesk_admin`) and their locally configured passwords. Company Lab accounts are separate identities.
-
-## Tests and demonstration
+When both versions are running, check separation from a third terminal. Omit `--live` when only the two MySQL instances are running.
 
 ```powershell
-python -m pytest tests/ -q
+.\.venv\Scripts\python.exe scripts\check_isolation.py --live
 ```
 
-With both servers running and the original demo configuration, execute:
+Stop each `serve` terminal with Ctrl+C. Stop the corresponding private MySQL instances separately.
 
 ```powershell
-python scripts/release_smoke.py
+.\.venv\Scripts\python.exe scripts\review.py v10 stop
+.\.venv\Scripts\python.exe scripts\review.py v11 stop
 ```
 
-This opt-in live test creates permanent demonstration tickets and temporarily changes the fictional lab roles, resource content and database connection configuration. It attempts to restore the healthy state in a finally block. Do not run it against a real system. The expected eight attempts include correct repairs, incorrect repairs, excessive privileges and insufficient evidence. Review the actual run output before claiming a successful release.
+## Testing and demonstrations
 
-## Screenshots
+Some tests change the target application. Use the isolated test copy. On its first run use `init` in place of `start`. The helper copies the development sources and invokes pytest inside that copy. It verifies the configured loopback database port first. The test configuration models the original port 8001 with test transports and in-process clients.
 
-### Employee Dashboard
+```powershell
+.\.venv\Scripts\python.exe scripts\review.py test start
+.\.venv\Scripts\python.exe scripts\review.py test test --tb=short --junitxml=../../regression.xml
+.\.venv\Scripts\python.exe scripts\review.py test stop
+```
 
-Employees can report incidents, track their ticket statuses and receive notifications.
+For real browser and HTTP tests, run only the isolated V1.1 demo. Use installed Microsoft Edge and the optional Playwright test driver. The browser run creates or verifies the two mappings. The smoke run needs Priya's active mapping. Enter `RUN` at the prompt. Both runs change fictional lab state and retain demo tickets, attempts and audit history. Let one finish before starting the other.
 
-![Employee dashboard](docs/screenshots/employee_dashboard.png)
+```powershell
+.\.venv\Scripts\python.exe -m pip install playwright==1.66.0
+.\.venv\Scripts\python.exe scripts\browser_review.py
+.\.venv\Scripts\python.exe .review\v11\src\scripts\release_smoke.py
+```
 
-### Insecure Repair Rejected
+Use the [recorded outcomes](docs/evidence/smoke.txt) to compare results. The [case inventory](docs/evidence/regression.xml) includes all unit and integration test names and times. [Browser login](docs/evidence/login.png), [failed read](docs/evidence/FAILED.png), [successful read](docs/evidence/PASSED.png) and [mobile queue](docs/evidence/mobile.png) use fictional data.
 
-An insecure repair that restores salary access by assigning excessive privileges is rejected by the verification engine.
+## Installed databases
 
-![Insecure repair rejected](docs/screenshots/insecure_repair_rejected.png)
+Keep the private review copies separate from an installed environment. For an existing V1.0 schema, follow the [scope migration](database/migrations/v1_1/README.md) and [mapping migration and grants](database/migrations/v1_1/002_identity_mappings.md) in order. Verify the selected database, schedule a write pause and validate a full backup by restoring it separately first. Never rerun the base scripts or full permissions reset on an installed system. The review helper only provisions new instances. The installed database in this workspace already contained both migrations at inspection.
 
-### Verified Resolution
+## Boundaries
 
-A ticket is marked as verified resolved only after all mandatory functional and security checks pass.
-
-![Verified resolution](docs/screenshots/verified_resolution.png)
-
-## Scope and limitations
-
-This is a local educational prototype, not a production-ready enterprise helpdesk. Classification uses configured keywords, not semantic understanding. Recovery profiles, test identities, target resources and allowed endpoints are predefined. Root-cause confirmation is performed by an engineer; repairs occur outside ResolveProof. The engine verifies only the checks declared in the supported contracts, and database security checks cover exposed direct schema privileges, not all privilege inheritance. Verification is synchronous and uses a ticket-level database lock. Application audit history is append-only under restricted application grants, not cryptographically tamper-proof. The UI uses in-memory JWTs and signing out does not revoke previously issued tokens. Deployment, comprehensive manual escalation/reclassification, and a general-purpose policy management interface are outside this implemented scope.
-
+The application uses FastAPI, MySQL, HTTPX, Argon2id, JWTs, Pydantic, HTML, CSS and JavaScript. The supported operation is a single Company Lab resource `READ`. The server evaluates fixed approved fictional policies. Unknown, unsupported or legacy reports remain visible and cannot pass automated verification. There is no production connector, automatic repair, manual closure endpoint or guarantee about untested operations. See the [coverage matrix and limitations](docs/V1.1-report.md#coverage-and-limitations).

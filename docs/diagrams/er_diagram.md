@@ -1,6 +1,6 @@
-# ResolveProof — logical ER diagram
+# ResolveProof V1.1 logical ER diagram
 
-The following diagram documents the known schema relationships from the project implementation. Verify against the actual MySQL DDL before treating it as a complete physical schema (column lengths, nullable foreign keys, indexes and constraints are not fully represented).
+Selected columns and foreign keys from [base SQL](../../database) and [V1.1 migrations](../../database/migrations/v1_1). The DDL defines nullability, indexes, checks and lengths.
 
 ```mermaid
 erDiagram
@@ -10,9 +10,13 @@ erDiagram
     INCIDENT_CATEGORIES ||--o{ RESOLUTION_CONTRACTS : categorizes
     ASSETS ||--o{ RESOLUTION_CONTRACTS : applies_to
     USERS ||--o{ RESOLUTION_CONTRACTS : approves
+    USERS ||--o{ EMPLOYEE_IDENTITY_MAPPINGS : employee
+    USERS ||--o{ EMPLOYEE_IDENTITY_MAPPINGS : creates
+    USERS o|--o{ EMPLOYEE_IDENTITY_MAPPINGS : retires
+    ASSETS ||--o{ EMPLOYEE_IDENTITY_MAPPINGS : scopes
     USERS ||--o{ TICKETS : reports
     USERS o|--o{ TICKETS : assigned_engineer
-    ASSETS ||--o{ TICKETS : affects
+    ASSETS o|--o{ TICKETS : affects
     INCIDENT_CATEGORIES o|--o{ TICKETS : suggested_category
     INCIDENT_CATEGORIES o|--o{ TICKETS : confirmed_category
     RESOLUTION_CONTRACTS o|--o{ TICKETS : provisional_version
@@ -64,6 +68,19 @@ erDiagram
         int approved_by FK
         json contract_definition
     }
+    EMPLOYEE_IDENTITY_MAPPINGS {
+        bigint mapping_id PK
+        int employee_id FK
+        int asset_id FK
+        string target_origin
+        int target_user_id
+        string target_username
+        int created_by FK
+        datetime created_at
+        int deactivated_by FK
+        datetime deactivated_at
+        tinyint active_slot
+    }
     TICKETS {
         int ticket_id PK
         int reported_by FK
@@ -73,6 +90,10 @@ erDiagram
         int confirmed_category_id FK
         int provisional_contract_version_id FK
         int confirmed_contract_version_id FK
+        string affected_resource_key
+        string affected_operation
+        json incident_scope
+        int scope_revision
         json ticket_parameters
         string status
     }
@@ -86,6 +107,7 @@ erDiagram
         int diagnostic_id PK
         int ticket_id FK
         int contract_version_id FK
+        json parameters_snapshot
         json observed_result
         string status
     }
@@ -129,7 +151,7 @@ erDiagram
     LAB_ROLES ||--o{ LAB_USERS : assigned_to
     LAB_ROLES ||--o{ LAB_ROLE_PERMISSIONS : grants
     LAB_PERMISSIONS ||--o{ LAB_ROLE_PERMISSIONS : maps
-    LAB_RESOURCES }o--|| LAB_PERMISSIONS : requires_logically
+    LAB_RESOURCES }o--|| LAB_PERMISSIONS : requires
 ```
 
-The resource-to-permission association is shown conceptually; verify the physical FK constraint against the actual Company Lab DDL. The two databases have no cross-database foreign keys in the intended architecture; integration occurs through HTTP APIs.
+Company Lab enforces the required permission through a local foreign key. A mapping references a target user by origin and external ID over HTTP. The mapping ID, target, policy version and scope are also saved in the ticket and attempt JSON snapshots. These snapshots preserve the original decision context after retirement. They add no foreign keys across schemas.
