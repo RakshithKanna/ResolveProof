@@ -9,8 +9,8 @@ import httpx
 from dotenv import dotenv_values
 
 ROOT = Path(__file__).resolve().parents[1]
-HELP = 'http://127.0.0.1:8000'
-LAB = 'http://127.0.0.1:8001'
+HELP = 'http://127.0.0.1:8110'
+LAB = 'http://127.0.0.1:8111'
 STATES = {'PASSED': 'VERIFIED_RESOLVED', 'FAILED': 'VERIFICATION_FAILED',
           'INCONCLUSIVE': 'EVIDENCE_REQUIRED'}
 
@@ -59,6 +59,9 @@ def login(client, base, username, password):
 
 
 def main():
+    config = dotenv_values(ROOT / '.env')
+    require(config.get('DB_PORT') == '13311' and config.get('COMPANY_PORT') == '8111',
+            'Run only from the isolated V1.1 review copy')
     print('LOCAL DEMO ONLY: this creates three permanent demo tickets and changes fictional lab state.')
     if input('Type RUN to start: ').strip() != 'RUN':
         print('Cancelled; no changes made.')
@@ -66,7 +69,7 @@ def main():
     env = dotenv_values(ROOT / '.env', interpolate=False)
     require(bool(env.get('COMPANY_TEST_PRIYA_PASSWORD')), 'Missing Company Lab test credentials from Step 8.2')
     print('Enter ResolveProof passwords (not Company Lab passwords).')
-    passwords = {name: getpass(f'{name}: ') for name in ('priya', 'meera', 'vikram')}
+    passwords = {name: config.get('REVIEW_PASSWORD') or getpass(f'{name}: ') for name in ('priya', 'meera', 'vikram')}
     with httpx.Client(timeout=120, follow_redirects=False, trust_env=False) as client:
         for base in (HELP, LAB):
             call(client, base, 'GET', '/health')
@@ -85,7 +88,9 @@ def main():
         def create(name, description, profile, required_evidence, company_id=None):
             ticket = call(client, HELP, 'POST', '/tickets', employee, {
                 'title': f'Release demo {name} {run_id}', 'description': description,
-                'asset_id': asset['asset_id']}, 201)
+                'asset_id': asset['asset_id'],
+                'incident_scope': {'kind': 'RESOURCE', 'operation': 'READ',
+                                   'resource_key': 'salary_records' if name == 'Access' else 'employee_records'}}, 201)
             tid = ticket['ticket_id']
             ids.append(tid)
             print(f'\n{name}: ticket #{tid}')
@@ -145,7 +150,7 @@ def main():
             restore()
             _, company_id = login(client, LAB, 'priya', env['COMPANY_TEST_PRIYA_PASSWORD'])
             fault('fault_simulator', 'missing-access')
-            tid, engineer = create('Access', 'Access denied to salary records.', 'PRIYA_SALARY_ACCESS', 'employee_access_snapshot', company_id)
+            tid, engineer = create('Access', 'Access denied to salary records.', 'ACCESS', 'employee_access_snapshot', company_id)
             attempt(tid, engineer, 'Attempted access repair; incorrect Employee role remains.', 'FAILED', 'resource_access_allowed')
             fault('fault_simulator', 'excessive-access')
             attempt(tid, engineer, 'Restored salary access by assigning Admin role for the lab demonstration.', 'FAILED', 'forbidden_resource_denied')
@@ -153,13 +158,13 @@ def main():
             attempt(tid, engineer, 'Restored approved HR role and permissions.', 'PASSED')
 
             fault('application_faults', 'break-function')
-            tid, engineer = create('Application', 'Application crashed when opening employee records.', 'EMPLOYEE_RECORDS_RECOVERY', 'application_health')
+            tid, engineer = create('Application', 'Application crashed when opening employee records.', 'APPLICATION', 'application_health')
             attempt(tid, engineer, 'Attempted resource repair; content remains unavailable.', 'FAILED', 'resource_content_matches')
             fault('application_faults', 'restore-function')
             attempt(tid, engineer, 'Restored expected employee records content.', 'PASSED')
 
             fault('database_faults', 'broken')
-            tid, engineer = create('Database', 'Database connection failed in Company Lab.', 'COMPANY_DATABASE_RECOVERY', 'database_diagnostics')
+            tid, engineer = create('Database', 'Database connection failed in Company Lab.', 'DATABASE', 'database_diagnostics')
             attempt(tid, engineer, 'Attempted database recovery; database remains unavailable.', 'INCONCLUSIVE')
             fault('database_faults', 'insecure')
             attempt(tid, engineer, 'Restored connectivity using the overprivileged demo database account.', 'FAILED', 'database_security')

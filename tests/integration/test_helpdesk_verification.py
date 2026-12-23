@@ -886,3 +886,24 @@ def test_invalid_contract_parameters(
     assert current_ticket(ticket_id)["status"] == (
         "PENDING_VERIFICATION"
     )
+
+@pytest.mark.parametrize("change", [
+    "scope_revision=scope_revision+1",
+    "ticket_parameters=JSON_SET(ticket_parameters, '$.expected_role', 'Admin')",
+    "ticket_parameters=JSON_SET(ticket_parameters, '$.resource_key', 'employee_records')",
+    "ticket_parameters=JSON_SET(ticket_parameters, '$.company_user_id', 2)",
+    "scope_revision=0, incident_scope=NULL, affected_resource_key=NULL, affected_operation=NULL",
+    "scope_revision=2, incident_scope=JSON_OBJECT('kind','UNKNOWN'), affected_resource_key=NULL, affected_operation=NULL",
+    "retired",
+])
+def test_stale_or_uncovered_incident_never_closes(make_case, db, change):
+    ticket = make_case()
+    with db.cursor() as cursor:
+        if change == "retired":
+            cursor.execute("""UPDATE employee_identity_mappings SET deactivated_by=created_by,
+                              deactivated_at=CURRENT_TIMESTAMP(6) WHERE target_user_id=42""")
+        else:
+            cursor.execute(f"UPDATE tickets SET {change} WHERE ticket_id=%s", (ticket,))
+    assert verify(ticket).status_code == 409
+    assert history(ticket) == []
+    assert current_ticket(ticket)["status"] == "PENDING_VERIFICATION"

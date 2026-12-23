@@ -10,10 +10,10 @@ from helpdesk.repositories.investigation_repository import (
 from helpdesk.repositories import activity_repository
 
 from helpdesk.engines import verification_executor
+from helpdesk.engines.coverage import incident_checks, validate_results
+from helpdesk.repositories.identity_repository import current_mapping
 
 from helpdesk.engines.verification_engine import (
-    VerificationConfigurationError,
-    prepare_checks,
     decide_outcome
 )
 
@@ -180,7 +180,7 @@ def load_verification_context(cursor, ticket):
         """
         SELECT
             rc.contract_version_id,
-            rc.contract_definition,
+            rc.contract_definition, rc.contract_code, rc.asset_id, rc.category_id,
             c.category_code
 
         FROM resolution_contracts rc
@@ -267,7 +267,7 @@ def load_verification_context(cursor, ticket):
 
     return {
         "base_url": asset["base_url"],
-        "category_code": contract["category_code"],
+        "contract": contract,
         "contract_definition": decode_json(
             contract["contract_definition"]
         ),
@@ -341,18 +341,11 @@ def run_verification(ticket_id, user):
 
         try:
 
-            checks = prepare_checks(
-                context["category_code"],
-                context["contract_definition"],
-                ticket["ticket_parameters"]
-            )
-
-        except VerificationConfigurationError as error:
-
-            raise InvestigationError(
-                "Invalid verification configuration",
-                409
-            ) from error
+            mapping = current_mapping(cursor, ticket["reported_by"], ticket["asset_id"], lock=True)
+            checks = incident_checks(ticket, mapping, context["contract"],
+                                     context["contract_definition"], ticket["ticket_parameters"])
+        except ValueError as error:
+            raise InvestigationError("Cannot verify this incident. " + str(error), 409) from error
 
         # Generate the next attempt number.
 
@@ -423,6 +416,7 @@ def run_verification(ticket_id, user):
 
         # Calculate the overall decision.
 
+        validate_results(checks, results)
         decision = decide_outcome(
             checks,
             results

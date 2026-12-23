@@ -337,6 +337,7 @@ def resource_check(client, base_url, check):
                 "Resource identity mismatch"
             )
 
+        actual["resource_key"] = data.get("resource_key")
         actual["content"] = content
 
         return evaluate_check(check, actual)

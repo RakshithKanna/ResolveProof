@@ -1,6 +1,7 @@
 import json
 
 from helpdesk.core.database import get_connection
+from helpdesk.engines.coverage import incident_checks
 from helpdesk.core.resource_catalog import APPROVED_BASE_URL
 from helpdesk.repositories import activity_repository
 from helpdesk.repositories.identity_repository import current_mapping
@@ -282,9 +283,9 @@ def confirm_investigation(ticket_id, user, data):
                 """
                 SELECT MAX(version_number) AS latest_version
                 FROM resolution_contracts
-                WHERE contract_code = %s
+                WHERE contract_code = %s AND asset_id = %s AND category_id = %s
                 """,
-                (contract["contract_code"],)
+                (contract["contract_code"], ticket["asset_id"], contract["category_id"])
             )
 
             latest = cursor.fetchone()["latest_version"]
@@ -370,6 +371,11 @@ def confirm_investigation(ticket_id, user, data):
             "binding": binding(ticket, mapping),
             "confirmed_by": user["user_id"]
         }
+
+        try:
+            incident_checks(ticket, mapping, contract, definition, parameters)
+        except ValueError as error:
+            raise InvestigationError(str(error), 422) from error
 
         cursor.execute(
             """
