@@ -1,0 +1,14 @@
+Scenario: break-function
+Resource: employee_records
+Operation completed successfully.
+Scenario: restore-function
+Resource: employee_records
+Operation completed successfully.
+Scenario: restore-function
+Resource: employee_records
+Operation completed successfully.
+Edge 159.0.4402.78
+priya employee_records FAILED
+priya employee_records PASSED
+arun company_notices PASSED
+PASS browser workflows, responsive layout and session reset

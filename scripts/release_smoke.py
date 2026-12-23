@@ -68,7 +68,8 @@ def main():
         return 0
     env = dotenv_values(ROOT / '.env', interpolate=False)
     require(bool(env.get('COMPANY_TEST_PRIYA_PASSWORD')), 'Missing Company Lab test credentials from Step 8.2')
-    print('Enter ResolveProof passwords (not Company Lab passwords).')
+    if not config.get('REVIEW_PASSWORD'):
+        print('Enter your ResolveProof passwords.')
     passwords = {name: config.get('REVIEW_PASSWORD') or getpass(f'{name}: ') for name in ('priya', 'meera', 'vikram')}
     with httpx.Client(timeout=120, follow_redirects=False, trust_env=False) as client:
         for base in (HELP, LAB):

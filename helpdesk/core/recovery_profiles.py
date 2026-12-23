@@ -26,7 +26,7 @@ RESOURCES = {
 
 
 def get_profile(key):
-    if key not in PROFILES:
+    if not isinstance(key, str) or key not in PROFILES:
         raise ValueError("Unsupported recovery profile")
     return PROFILES[key].copy()
 
@@ -58,8 +58,9 @@ def expected_parameters(ticket, mapping, definition):
     return {name: values[name] for name in required}
 
 
-def binding(ticket, mapping):
-    return dict(mapping_id=mapping["mapping_id"], target_user_id=mapping["target_user_id"],
+def binding(ticket, mapping, contract):
+    return dict(ticket_id=ticket["ticket_id"], contract_version_id=contract["contract_version_id"],
+                mapping_id=mapping["mapping_id"], target_user_id=mapping["target_user_id"],
                 reported_by=ticket["reported_by"], asset_id=ticket["asset_id"],
                 scope_revision=ticket["scope_revision"], resource_key=ticket["affected_resource_key"],
                 operation=ticket["affected_operation"], policy_version=POLICY_VERSION)

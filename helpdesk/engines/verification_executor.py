@@ -245,6 +245,7 @@ def access_policy(client, base_url, check):
     return evaluate_check(
         check,
         {
+            "username": evidence["username"],
             "is_active": evidence["is_active"],
             "role": evidence["role"],
             "effective_permissions":

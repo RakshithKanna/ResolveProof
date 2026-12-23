@@ -99,7 +99,7 @@ def demo_ticket(rollback_connection, asset_id):
         cursor.close()
 
 
-class TestConnection:
+class TemporaryConnection:
 
     def __init__(self, connection):
         self.connection = connection
@@ -122,7 +122,7 @@ def rollback_connection(monkeypatch):
     connection = get_connection()
     connection.autocommit = False
 
-    wrapper = TestConnection(connection)
+    wrapper = TemporaryConnection(connection)
 
     monkeypatch.setattr(
         ticket_repository,

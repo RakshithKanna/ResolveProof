@@ -61,7 +61,7 @@ def headers(username):
     }
 
 
-class TestConnection:
+class TemporaryConnection:
 
     def __init__(self, connection):
 
@@ -105,7 +105,7 @@ def db(monkeypatch):
     connection.autocommit = False
     connection.start_transaction()
 
-    wrapper = TestConnection(connection)
+    wrapper = TemporaryConnection(connection)
 
     def temporary_connection():
 
@@ -889,6 +889,7 @@ def test_invalid_contract_parameters(
 
 @pytest.mark.parametrize("change", [
     "scope_revision=scope_revision+1",
+    "ticket_parameters=JSON_SET(ticket_parameters, '$._investigation.binding.ticket_id', 0)",
     "ticket_parameters=JSON_SET(ticket_parameters, '$.expected_role', 'Admin')",
     "ticket_parameters=JSON_SET(ticket_parameters, '$.resource_key', 'employee_records')",
     "ticket_parameters=JSON_SET(ticket_parameters, '$.company_user_id', 2)",

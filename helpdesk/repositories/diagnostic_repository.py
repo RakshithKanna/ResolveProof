@@ -1,9 +1,9 @@
 import json
-from helpdesk.repositories.identity_repository import current_mapping
-from helpdesk.services.identity_service import MappingError
 
 from helpdesk.core.database import get_connection
 from helpdesk.repositories import activity_repository
+from helpdesk.repositories.identity_repository import current_mapping
+from helpdesk.services.identity_service import MappingError
 
 
 class DiagnosticError(ValueError):
@@ -180,7 +180,8 @@ def load_context(
             mapping = current_mapping(cursor, ticket["reported_by"], ticket["asset_id"], lock)
         except MappingError as error:
             raise DiagnosticError("Administrator must link the reporter to this application", 422) from error
-        ticket.update(mapping_id=mapping["mapping_id"], target_user_id=mapping["target_user_id"])
+        ticket.update(mapping_id=mapping["mapping_id"], target_user_id=mapping["target_user_id"],
+                      target_username=mapping["target_username"])
 
     return {
         **ticket,
@@ -237,6 +238,11 @@ def save_results(context, user, results):
         saved = []
 
         for result in results:
+            if result["test_function"] == "employee_access_snapshot" and result["status"] == "COLLECTED":
+                account = result["observed_result"]["data"]
+                if (account["username"] != current.get("target_username")
+                        or account["user_id"] != current.get("target_user_id")):
+                    raise DiagnosticError("Target identity changed. Ask an administrator to review the mapping", 409)
 
             parameters = {
                 **result["parameters_snapshot"],

@@ -54,6 +54,10 @@ class RollbackConnection:
 
         pass
 
+    def rollback(self):
+        with self.connection.cursor() as cursor:
+            cursor.execute("ROLLBACK TO SAVEPOINT before_diagnostics")
+
     def close(self):
 
         pass
@@ -154,6 +158,7 @@ def make_ticket(monkeypatch, scoped_employee):
 
             ticket_id = cursor.lastrowid
             scoped_employee(connection, ticket_id)
+            cursor.execute("SAVEPOINT before_diagnostics")
             return ticket_id
 
         finally:
@@ -273,7 +278,7 @@ def mock_http(monkeypatch):
                             43 if mode == "wrong_identity"
                             else 42
                         ),
-                        "username": "test_employee",
+                        "username": "different" if mode == "renamed" else "priya",
                         "role": "Employee",
                         "is_active": True,
                         "effective_permissions": [
@@ -630,3 +635,12 @@ def test_unknown_ticket():
     )
 
     assert response.status_code == 404
+
+def test_changed_target_username_not_exposed(make_ticket, mock_http):
+    ticket_id = make_ticket("ACCESS_PERMISSION")
+    mock_http("renamed")
+    url = f"/tickets/{ticket_id}/diagnostics"
+    response = client.post(url, json={}, headers=headers("meera"))
+    assert response.status_code == 409
+    assert "different" not in response.text
+    assert client.get(url, headers=headers("meera")).json() == []

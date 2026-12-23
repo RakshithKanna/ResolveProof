@@ -1,8 +1,6 @@
 """Supported resource operations, independent of employee entitlements."""
 
 from dataclasses import dataclass
-
-
 from pathlib import Path
 
 from dotenv import dotenv_values

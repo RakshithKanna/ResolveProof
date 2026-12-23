@@ -1,0 +1,34 @@
+LOCAL DEMO ONLY: this creates three permanent demo tickets and changes fictional lab state.
+Type RUN to start:   Lab: database_faults healthy
+  Lab: application_faults restore-function
+  Lab: fault_simulator restore-access
+  Lab: fault_simulator missing-access
+
+Access: ticket #9
+  Attempt 1: FAILED -> VERIFICATION_FAILED
+  Lab: fault_simulator excessive-access
+  Attempt 2: FAILED -> VERIFICATION_FAILED
+  Lab: fault_simulator restore-access
+  Attempt 3: PASSED -> VERIFIED_RESOLVED
+  Lab: application_faults break-function
+
+Application: ticket #10
+  Attempt 1: FAILED -> VERIFICATION_FAILED
+  Lab: application_faults restore-function
+  Attempt 2: PASSED -> VERIFIED_RESOLVED
+  Lab: database_faults broken
+
+Database: ticket #11
+  Attempt 1: INCONCLUSIVE -> EVIDENCE_REQUIRED
+  Lab: database_faults insecure
+  Attempt 2: FAILED -> VERIFICATION_FAILED
+  Lab: database_faults healthy
+  Attempt 3: PASSED -> VERIFIED_RESOLVED
+
+PASS: 8/8 verification scenarios. Tickets: [9, 10, 11]
+
+Restoring healthy Company Lab configuration...
+  Lab: database_faults healthy
+  Lab: application_faults restore-function
+  Lab: fault_simulator restore-access
+Demo ticket IDs (retained for history/screenshots): [9, 10, 11]

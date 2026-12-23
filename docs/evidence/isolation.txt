@@ -1,0 +1,4 @@
+v10 verified 13310 8000 8001
+v11 verified 13311 8110 8111
+Distinct servers, data directories, credentials, signing secrets and endpoints verified
+Both UIs and API versions available. Cross-version tokens and diagnostic keys rejected both ways.

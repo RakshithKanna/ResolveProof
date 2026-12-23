@@ -8,7 +8,7 @@ from helpdesk.engines.verification_engine import evaluate_check, decide_outcome
 
 
 def scenario(profile, username, resource):
-    ticket = dict(affected_resource_key=resource, affected_operation="READ", scope_revision=1,
+    ticket = dict(ticket_id=90, affected_resource_key=resource, affected_operation="READ", scope_revision=1,
                   reported_by=3, asset_id=4, suggested_category_id=8, provisional_contract_version_id=9,
                   incident_scope=dict(kind="RESOURCE", resource_key=resource, operation="READ"))
     mapping = dict(mapping_id=17, target_user_id=51, target_origin=APPROVED_BASE_URL,
@@ -17,7 +17,7 @@ def scenario(profile, username, resource):
     category = contract["category_code"]
     definition = build_definition(category, REQUIRED_CHECKS[category])
     parameters = expected_parameters(ticket, mapping, definition)
-    parameters["_investigation"] = dict(profile_key=profile, binding=binding(ticket, mapping))
+    parameters["_investigation"] = dict(profile_key=profile, binding=binding(ticket, mapping, contract))
     return incident_checks(ticket, mapping, contract, definition, parameters)
 
 
@@ -28,6 +28,10 @@ def scenario(profile, username, resource):
 def test_exact_read(profile, user, key):
     checks = scenario(profile, user, key)
     read = next(c for c in checks if "resource_key" in c["expected_result"])
+    policy = next(c for c in checks if c["test_function"] == "access_policy")
+    assert policy["expected_result"]["username"] == user
+    assert policy["parameters"]["user_id"] == 51
+    assert policy["is_mandatory"]
     assert read["parameters"] == dict(user_id=51, account_alias=user, resource_key=key)
     results = [evaluate_check(c, c["expected_result"]) for c in checks]
     validate_results(checks, results)

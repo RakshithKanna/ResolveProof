@@ -1,6 +1,8 @@
 """Read-only comparison of the two private review installations."""
 from pathlib import Path
 from subprocess import check_output
+import sys
+import httpx
 import io
 import zipfile
 
@@ -43,3 +45,27 @@ for key in configs[0]:
     if key.endswith(("PASSWORD", "SECRET", "_KEY")):
         assert configs[0][key] and configs[0][key] != configs[1][key]
 print("Distinct servers, data directories, credentials, signing secrets and endpoints verified")
+
+
+if "--live" in sys.argv:
+    with httpx.Client(trust_env=False, timeout=10) as client:
+        for cfg, other in (configs, configs[::-1]):
+            for service, password in (("HELPDESK", "REVIEW_PASSWORD"),
+                                      ("COMPANY", "COMPANY_TEST_PRIYA_PASSWORD")):
+                url = "http://127.0.0.1:" + cfg[service + "_PORT"]
+                peer = "http://127.0.0.1:" + other[service + "_PORT"]
+                assert client.get(url + "/health").status_code == 200
+                auth = client.post(url + "/auth/login", json={"username": "priya", "password": cfg[password]})
+                auth.raise_for_status()
+                headers = {"Authorization": "Bearer " + auth.json()["access_token"]}
+                assert client.get(url + "/auth/me", headers=headers).status_code == 200
+                assert client.get(peer + "/auth/me", headers=headers).status_code == 401
+                if service == "HELPDESK":
+                    assert client.get(url + "/app").status_code == 200
+                    paths = client.get(url + "/openapi.json").json()["paths"]
+                    assert ("/identity-mappings" in paths) == (cfg["DB_PORT"] == "13311")
+                else:
+                    key = {"X-Diagnostic-Key": cfg["COMPANY_DIAGNOSTIC_API_KEY"]}
+                    assert client.get(url + "/diagnostics/health", headers=key).status_code == 200
+                    assert client.get(peer + "/diagnostics/health", headers=key).status_code in (401, 403)
+    print("Both UIs and API versions available. Cross-version tokens and diagnostic keys rejected both ways.")

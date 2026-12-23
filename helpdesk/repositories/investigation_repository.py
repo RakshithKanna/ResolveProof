@@ -368,7 +368,7 @@ def confirm_investigation(ticket_id, user, data):
         parameters["_investigation"] = {
             "profile_key": data.profile_key,
             "diagnostic_id": data.diagnostic_id,
-            "binding": binding(ticket, mapping),
+            "binding": binding(ticket, mapping, contract),
             "confirmed_by": user["user_id"]
         }
 
