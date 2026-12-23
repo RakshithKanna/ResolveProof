@@ -39,3 +39,9 @@ def stylesheet():
 @router.get("/app/assets/app.js")
 def javascript():
     return serve("app.js", "text/javascript")
+
+
+@router.get("/favicon.ico")
+@router.get("/app/assets/mark.svg")
+def favicon():
+    return serve("mark.svg", "image/svg+xml")

@@ -18,6 +18,8 @@ def test_frontend_page():
 
 
 @pytest.mark.parametrize('path,content_type,marker', [
+    ('/favicon.ico', 'image/svg+xml', '<svg'),
+    ('/app/assets/mark.svg', 'image/svg+xml', '<svg'),
     ('/app/assets/app.css', 'text/css', '.workspace'),
     ('/app/assets/app.js', 'javascript', '/auth/login'),
 ])

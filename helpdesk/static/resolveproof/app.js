@@ -219,7 +219,10 @@ async function showTickets(offset = state.ticketOffset) {
   }
   if (!tickets.length) list.append(empty('No tickets on this page.'));
   const listPanel = panel(isEngineer() ? 'Assigned incidents' : isEmployee() ? 'My incidents' : 'All incidents', box('toolbar', el('p','Select a ticket to inspect its current state.','small'), button('Refresh', () => showTickets())), list, pagination(offset,tickets,showTickets));
-  $('page').replaceChildren(metrics, ...(isEmployee() ? [createTicketForm(assets.filter(a => a.is_active))] : []), listPanel);
+  const queue = isEmployee()
+    ? box('employee-grid', listPanel, createTicketForm(assets.filter(a => a.is_active)))
+    : listPanel;
+  $('page').replaceChildren(metrics, queue);
 }
 
 function recordList(title, records, render) {
@@ -258,7 +261,7 @@ async function showTicket(id) {
   const canDiagnose = ['ASSIGNED','INVESTIGATING'].includes(t.status);
   if (isAdmin() && t.status === 'OPEN' && !t.assigned_engineer_id) operations.append(button('Run initial classification',async()=>{ await api(`/tickets/${id}/classify`,{method:'POST'}); await refresh('Initial classification completed.'); },true));
   if (canDiagnose) {
-    operations.append(box('record stack',el('h3','Collect diagnostics'),el('p','Collect current technical evidence from the authorized Company Lab APIs.','small'),form(async()=>{
+    operations.append(box('record stack',el('h3','Collect diagnostics'),el('p','Access diagnostics use the reporter\u2019s administrator-verified application identity.','small'),form(async()=>{
       await api(`/tickets/${id}/diagnostics`,{method:'POST',body:{}}); await refresh('Diagnostic evidence recorded.');
     },formButton('Run diagnostics'))));
   }
@@ -283,6 +286,10 @@ function employeeProgress(s) {
   return descriptions[s] || statusText(s);
 }
 function confirmationForm(id,t,category,contracts,diagnostics,profiles,refresh) {
+  if (t.incident_scope?.kind !== 'RESOURCE') {
+    return box('record', el('strong','Automatic verification unavailable'),
+      el('p','This report lacks a supported resource and operation. Ask the employee for a scoped report before attempting automated closure.'));
+  }
   const root = textarea({required:true,minLength:10,maxLength:1000});
   const candidates = Object.entries(profiles).filter(([,p])=>p.category_code===category?.category_code);
   if (!candidates.length) return box('record',empty('No supported recovery profile for this category.'));
@@ -293,7 +300,7 @@ function confirmationForm(id,t,category,contracts,diagnostics,profiles,refresh) 
     const p = profiles[profile.value];
     const compatible = contracts.filter(c=>c.asset_id===t.asset_id && c.category_id===t.suggested_category_id && c.contract_code===p.contract_code && (!t.provisional_contract_version_id || c.contract_version_id===t.provisional_contract_version_id));
     const latest = t.provisional_contract_version_id ? compatible : compatible.sort((a,b)=>b.version_number-a.version_number).slice(0,1);
-    const matching=diagnostics.filter(d=>d.test_function===p.required_evidence && (p.category_code!=='ACCESS_PERMISSION' || (d.status==='COLLECTED')));
+    const matching=diagnostics.filter(d=>d.parameters_snapshot.scope_revision===t.incident_scope.revision && d.test_function===p.required_evidence && (p.category_code!=='ACCESS_PERMISSION' || (d.status==='COLLECTED')));
     contract.replaceChildren(...select(latest.map(c=>[c.contract_version_id,`${c.contract_code} v${c.version_number}`]),'Select contract').childNodes);
     evidence.replaceChildren(...select(matching.map(d=>[d.diagnostic_id,`#${d.diagnostic_id} · ${d.test_name} · ${d.status}`]),'Select evidence').childNodes);
     desc.textContent=(!latest.length || !matching.length) ? 'A compatible contract and matching diagnostic evidence are required.' : 'Expected recovery values are bound by the backend from the selected profile.';
@@ -306,7 +313,11 @@ function confirmationForm(id,t,category,contracts,diagnostics,profiles,refresh) 
 }
 function verificationReport(report) {
   const a=report.attempt;const results=report.results;
-  return box('record stack',box('row',el('h3',`Verification attempt #${a.attempt_number}`),status(a.outcome)),el('p',a.decision_reason || 'Verification in progress.'),el('p',`${results.filter(r=>r.status==='PASSED').length} passed · ${results.filter(r=>r.status==='FAILED').length} failed · ${results.filter(r=>r.status==='INCONCLUSIVE').length} inconclusive`,'verification-summary'),...results.map(r=>box('record',box('row',el('strong',r.test_name),status(r.status)),el('small',`${r.test_type} · ${r.is_mandatory?'Mandatory':'Optional'}`,'muted'),r.error_message?el('p',r.error_message,'danger'):null,box('columns',box('stack',el('strong','Expected'),el('pre',JSON.stringify(r.expected_result,null,2))),box('stack',el('strong','Observed'),el('pre',JSON.stringify(r.actual_result,null,2)))))),details('Attempt parameter snapshot',a.parameters_snapshot));
+  const proof = a.parameters_snapshot?._investigation?.binding;
+  const coverage = proof ? box('facts', fact('Resource',proof.resource_key), fact('Operation',proof.operation),
+    fact('Target account',a.parameters_snapshot.authorized_account_alias), fact('Mapping', '#' + proof.mapping_id),
+    fact('Scope revision',proof.scope_revision)) : el('p','Historical attempt without incident coverage.','small');
+  return box('record stack',coverage,box('row',el('h3',`Verification attempt #${a.attempt_number}`),status(a.outcome)),el('p',a.decision_reason || 'Verification in progress.'),el('p',`${results.filter(r=>r.status==='PASSED').length} passed · ${results.filter(r=>r.status==='FAILED').length} failed · ${results.filter(r=>r.status==='INCONCLUSIVE').length} inconclusive`,'verification-summary'),...results.map(r=>box('record',box('row',el('strong',r.test_name),status(r.status)),el('small',`${r.test_type} · ${r.is_mandatory?'Mandatory':'Optional'}`,'muted'),r.error_message?el('p',r.error_message,'danger'):null,box('columns',box('stack',el('strong','Expected'),el('pre',JSON.stringify(r.expected_result,null,2))),box('stack',el('strong','Observed'),el('pre',JSON.stringify(r.actual_result,null,2)))))),details('Attempt parameter snapshot',a.parameters_snapshot));
 }
 async function showNotifications(offset=state.notificationOffset) {
   activate('notifications');

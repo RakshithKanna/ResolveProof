@@ -3,7 +3,8 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="color-scheme" content="dark">
+  <meta name="color-scheme" content="light">
+  <link rel="icon" type="image/svg+xml" href="/app/assets/mark.svg">
   <title>ResolveProof | Incident assurance</title>
   <link rel="stylesheet" href="/app/assets/app.css">
   <script src="/app/assets/app.js" defer></script>
@@ -11,15 +12,15 @@
 <body>
   <main id="login-view" class="login-layout">
     <section class="intro">
-      <div class="brand"><span class="brand-mark">R</span> ResolveProof</div>
+      <div class="brand"><img width="36" height="36" alt="" src="/app/assets/mark.svg"> ResolveProof</div>
       <p class="eyebrow">IT SERVICE ASSURANCE</p>
-      <h1>Resolve with evidence.</h1>
-      <p class="lead">Report incidents, investigate technical faults and verify functional and security recovery before closing tickets.</p>
+      <h1>Verify the fix.</h1>
+      <p class="lead">Track the reported problem from the first diagnostic check to a verified repair.</p>
       <div class="steps"><span>01 · Diagnose</span><span>02 · Correct</span><span>03 · Verify</span></div>
     </section>
     <section class="login-panel panel">
       <p class="eyebrow">SECURE WORKSPACE</p><h2>Sign in</h2>
-      <p class="muted">Use your ResolveProof account, not your Company Lab credentials.</p>
+      <p class="muted">Enter your ResolveProof workspace credentials.</p>
       <form id="login-form">
         <label>Username<input id="username" name="username" autocomplete="username" maxlength="100" required></label>
         <label>Password<input id="password" name="password" type="password" autocomplete="current-password" maxlength="256" required></label>
@@ -31,16 +32,16 @@
   </main>
   <div id="workspace" class="workspace" hidden>
     <aside class="sidebar">
-      <div class="brand"><span class="brand-mark">R</span> ResolveProof</div>
+      <div class="brand"><img width="36" height="36" alt="" src="/app/assets/mark.svg"> ResolveProof</div>
       <p class="eyebrow nav-caption">WORKSPACE</p>
       <nav aria-label="Workspace navigation">
         <button type="button" data-page="tickets" class="nav-button">Incident tickets</button>
         <button type="button" data-page="notifications" class="nav-button">Notifications</button>
         <button type="button" data-page="admin" class="nav-button" id="admin-nav" hidden>Administration</button>
       </nav>
-      <div class="sidebar-foot"><span class="dot"></span> Local environment</div>
+      <div class="sidebar-foot"><span class="dot"></span> Local environment &middot; V1.1 dev</div>
     </aside>
-    <div class="main-area">
+    <div class="main-area" role="main">
       <header class="topbar"><div><p class="eyebrow" id="role-label"></p><h1 id="page-title">Incident tickets</h1></div><div class="user-area"><span id="user-label"></span><button type="button" id="logout" class="secondary">Sign out</button></div></header>
       <p id="workspace-message" class="message" role="status" aria-live="polite"></p>
       <div id="page" class="page" aria-live="polite"></div>
