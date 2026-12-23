@@ -326,6 +326,56 @@ const REQUIRED = {
   APPLICATION_FAILURE:['application_health','resource_content_matches','other_account_denied','anonymous_resource_denied'],
   DATABASE_CONNECTIVITY:['database_query','database_security','resource_content_matches','other_account_denied','anonymous_resource_denied']
 };
+function identityPanel(assets) {
+  const content = box('stack');
+  async function load(offset = 0) {
+    const [employees, rows] = await Promise.all([
+      api('/identity-mappings/employees'),
+      api(`/identity-mappings?limit=${PAGE_SIZE}&offset=${offset}`)
+    ]);
+    const employee = select(employees.map(e => [e.user_id, `${e.full_name} (${e.username})`]), 'Choose employee');
+    const asset = select(assets.filter(a => a.is_active).map(a => [a.asset_id, a.asset_name]), 'Choose application');
+    const target = input('number', {required:true, min:1, max:2147483647, step:1});
+    const pair = () => ({employee_id: Number(employee.value), asset_id: Number(asset.value)});
+    const check = button('Check current mapping', async () => {
+      if (!employee.reportValidity() || !asset.reportValidity()) return;
+      const row = await api(`/identity-mappings/resolve?${new URLSearchParams(pair())}`);
+      message(`Verified mapping #${row.mapping_id} to ${row.target_username} (target #${row.target_user_id}).`, 'success');
+    });
+    const create = form(async () => {
+      const row = await api('/identity-mappings', {
+        method:'POST', body:{...pair(), target_user_id:Number(target.value)}
+      });
+      message(`Created mapping #${row.mapping_id} for ${row.target_username}.`, 'success');
+      await load();
+    }, label('Helpdesk employee', employee), label('Application', asset), check,
+    label('Target user ID', target), formButton('Validate and create mapping'));
+    const history = rows.map(row => {
+      const name = assets.find(a => a.asset_id === row.asset_id)?.asset_name || `Asset #${row.asset_id}`;
+      const entry = box('record stack',
+        el('strong', `#${row.mapping_id} · ${name} · ${row.target_username}`),
+        el('p', `Employee #${row.employee_id} → Target #${row.target_user_id}`),
+        el('small', `Created by #${row.created_by} · ${when(row.created_at)}`));
+      if (row.deactivated_at) {
+        entry.append(el('small', `Deactivated by #${row.deactivated_by} · ${when(row.deactivated_at)}`));
+      } else {
+        entry.append(button('Deactivate mapping', async () => {
+          if (!window.confirm(`Deactivate mapping #${row.mapping_id} for ${row.target_username} in ${name}?`)) return;
+          await api(`/identity-mappings/${row.mapping_id}/deactivate`, {method:'POST'});
+          message('Mapping deactivated. History retained.', 'success');
+          await load(offset);
+        }));
+      }
+      return entry;
+    });
+    content.replaceChildren(create, el('h3', 'Mapping history'),
+      ...(history.length ? history : [empty('No mappings on this page.')]),
+      pagination(offset, rows, load));
+  }
+  return panel('Employee identity mappings',
+    el('p', 'Use the target application’s user ID. Company Lab requires a matching username. Check a mapping to verify it against the current account.', 'small'),
+    button('Manage employee identities', () => load()), content);
+}
 async function showAdmin() {
   if (!isAdmin()) throw new Error('Administrator access required.');
   activate('admin');
@@ -363,5 +413,5 @@ async function showAdmin() {
       await showAdmin();message('Contract version registered.','success');
     },el('p','Existing contract versions are immutable. Use the next version number for a new version of an existing contract family. The backend validates the required checks.','small'),label('Category',category),label('Application',asset),label('Contract code (uppercase)',code),label('Contract name',name),label('Version number',version),checkList,formButton('Approve contract version'))));
   }
-  $('page').replaceChildren(el('p','Manage registered assets, engineer specializations and immutable contracts. Ticket audit and verification history are available from Incident tickets.','muted'),box('columns',assetsPanel,engineersPanel),contractsPanel);
+  $('page').replaceChildren(el('p','Manage registered assets, engineer specializations and immutable contracts. Ticket audit and verification history are available from Incident tickets.','muted'),box('columns',assetsPanel,engineersPanel),identityPanel(assets),contractsPanel);
 }

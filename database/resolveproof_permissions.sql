@@ -10,6 +10,9 @@ GRANT SELECT, INSERT, UPDATE
 ON resolveproof_db.users
 TO 'resolveproof_app'@'127.0.0.1';
 
+-- On V1.1 installations with migration 002, also apply
+-- migrations/v1_1/002_mapping_grants.sql after this privilege reset.
+
 GRANT SELECT, INSERT, UPDATE
 ON resolveproof_db.assets
 TO 'resolveproof_app'@'127.0.0.1';

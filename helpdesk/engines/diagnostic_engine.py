@@ -147,6 +147,19 @@ def collect_check(
     return result
 
 
+def collect_employee_snapshot(client, base_url, key, company_user_id):
+    if base_url != APPROVED_BASE_URL:
+        raise DiagnosticConfigurationError("Unapproved diagnostic target")
+    return collect_check(
+        client, base_url, key,
+        "Employee access policy snapshot",
+        "employee_access_snapshot",
+        f"/diagnostics/users/{company_user_id}/access",
+        EmployeeAccessEvidence,
+        parameters={"company_user_id": company_user_id}
+    )
+
+
 def collect_diagnostics(
     base_url: str,
     company_user_id: int | None = None
@@ -200,18 +213,7 @@ def collect_diagnostics(
         if company_user_id is not None:
 
             results.append(
-                collect_check(
-                    client,
-                    base_url,
-                    key,
-                    "Employee access policy snapshot",
-                    "employee_access_snapshot",
-                    f"/diagnostics/users/{company_user_id}/access",
-                    EmployeeAccessEvidence,
-                    parameters={
-                        "company_user_id": company_user_id
-                    }
-                )
+                collect_employee_snapshot(client, base_url, key, company_user_id)
             )
 
     return results
