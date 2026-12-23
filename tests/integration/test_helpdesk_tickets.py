@@ -59,34 +59,27 @@ def payload():
 
 
 @pytest.fixture
-def saved_ticket():
-
+def saved_ticket(monkeypatch, payload):
     connection = get_connection()
-    cursor = connection.cursor(dictionary=True)
 
+    class TemporaryConnection:
+        def cursor(self, **kwargs):
+            return connection.cursor(**kwargs)
+
+        def commit(self):
+            pass
+
+        def close(self):
+            pass
+
+        def rollback(self):
+            connection.rollback()
+
+    monkeypatch.setattr(ticket_repository, "get_connection", TemporaryConnection)
     try:
-        cursor.execute(
-            """
-            SELECT *
-            FROM tickets
-            WHERE title = %s
-                AND reported_by = %s
-            ORDER BY ticket_id DESC
-            LIMIT 1
-            """,
-            (
-                "Cannot access salary records",
-                user_id("priya")
-            )
-        )
-
-        ticket = cursor.fetchone()
-        assert ticket is not None
-
-        return ticket
-
+        yield ticket_repository.create_ticket(**payload, reported_by=user_id("priya"))
     finally:
-        cursor.close()
+        connection.rollback()
         connection.close()
 
 

@@ -28,3 +28,5 @@ logs/
 Thumbs.db
 .DS_Store
 database/auditlogs.csv
+# Private local review instances and backups
+.review/

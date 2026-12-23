@@ -384,7 +384,7 @@ async function showAdmin() {
   const assetName = id => assets.find(a=>a.asset_id===id)?.asset_name || `Asset #${id}`;
   const assetLabel=input('text',{required:true,maxLength:80});
   const description=textarea({maxLength:200});
-  const url=input('text',{value:'http://127.0.0.1:8001',readOnly:true});
+  const url=input('text',{value:assets[0]?.base_url || 'http://127.0.0.1:8001',readOnly:true});
   const assetsPanel=panel('Application assets',...assets.map(a=>box('record',box('row',el('strong',`${a.asset_name} · #${a.asset_id}`),el('small',a.is_active?'Active':'Inactive','muted')),el('p',a.base_url),el('small',a.description || 'No description','muted'))),!assets.length?empty('No registered assets.'):null,append(el('details'),el('summary','Register application'),form(async()=>{await api('/assets',{method:'POST',body:{asset_name:assetLabel.value,base_url:url.value,description:description.value || null}});await showAdmin();message('Application registered.','success');},label('Application name',assetLabel),label('Approved local base URL',url),label('Description',description),formButton('Register asset'))));
   const engineersPanel=panel('Engineer specializations',...engineers.map(e=>{
     const selected=new Set((e.specializations || []).map(s=>s.category_id));

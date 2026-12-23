@@ -1,5 +1,7 @@
 from typing import Literal
 
+from helpdesk.core.resource_catalog import APPROVED_BASE_URL
+
 from pydantic import BaseModel, ConfigDict, Field
 
 
@@ -15,7 +17,7 @@ class AssetCreate(BaseModel):
         max_length=80
     )
 
-    base_url: Literal["http://127.0.0.1:8001"]
+    base_url: Literal[APPROVED_BASE_URL]
 
     description: str | None = Field(
         default=None,

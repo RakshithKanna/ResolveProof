@@ -3,7 +3,15 @@
 from dataclasses import dataclass
 
 
-APPROVED_BASE_URL = "http://127.0.0.1:8001"
+from pathlib import Path
+
+from dotenv import dotenv_values
+
+
+_port = dotenv_values(Path(__file__).resolve().parents[2] / ".env").get("COMPANY_PORT", "8001")
+if _port not in {"8001", "8111"}:
+    raise RuntimeError("Unsupported Company Lab port")
+APPROVED_BASE_URL = f"http://127.0.0.1:{_port}"
 
 
 @dataclass(frozen=True)
