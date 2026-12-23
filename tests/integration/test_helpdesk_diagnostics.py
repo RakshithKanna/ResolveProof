@@ -60,7 +60,7 @@ class RollbackConnection:
 
 
 @pytest.fixture
-def make_ticket(monkeypatch):
+def make_ticket(monkeypatch, scoped_employee):
 
     connection = get_connection()
     connection.autocommit = False
@@ -152,7 +152,9 @@ def make_ticket(monkeypatch):
                 )
             )
 
-            return cursor.lastrowid
+            ticket_id = cursor.lastrowid
+            scoped_employee(connection, ticket_id)
+            return ticket_id
 
         finally:
             cursor.close()
@@ -323,7 +325,7 @@ def test_access_diagnostics(
 
     response = client.post(
         endpoint,
-        json={"company_user_id": 42},
+        json={},
         headers=headers("meera")
     )
 
@@ -410,7 +412,7 @@ def test_general_diagnostics(
 @pytest.mark.parametrize(
     "category,payload",
     [
-        ("ACCESS_PERMISSION", {}),
+        ("ACCESS_PERMISSION", {"company_user_id": 43}),
         (
             "DATABASE_CONNECTIVITY",
             {"company_user_id": 42}
@@ -465,7 +467,7 @@ def test_diagnostic_authorization(
 
     response = client.post(
         endpoint,
-        json={"company_user_id": 42},
+        json={},
         headers=headers(username)
     )
 
@@ -547,7 +549,7 @@ def test_diagnostic_errors(
 
     response = client.post(
         f"/tickets/{ticket_id}/diagnostics",
-        json={"company_user_id": 42},
+        json={},
         headers=headers("meera")
     )
 
@@ -593,7 +595,7 @@ def test_employee_identity_mismatch(
 
     response = client.post(
         f"/tickets/{ticket_id}/diagnostics",
-        json={"company_user_id": 42},
+        json={},
         headers=headers("meera")
     )
 

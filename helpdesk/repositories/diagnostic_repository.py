@@ -1,4 +1,6 @@
 import json
+from helpdesk.repositories.identity_repository import current_mapping
+from helpdesk.services.identity_service import MappingError
 
 from helpdesk.core.database import get_connection
 from helpdesk.repositories import activity_repository
@@ -45,6 +47,7 @@ def deserialize_result(row):
     return row
 
 
+
 def authorized_ticket(
     cursor,
     ticket_id,
@@ -54,7 +57,7 @@ def authorized_ticket(
 
     query = """
         SELECT
-            ticket_id,
+            ticket_id, reported_by, scope_revision,
             asset_id,
             assigned_engineer_id,
             suggested_category_id,
@@ -172,6 +175,13 @@ def load_context(
             409
         )
 
+    if category["category_code"] == "ACCESS_PERMISSION":
+        try:
+            mapping = current_mapping(cursor, ticket["reported_by"], ticket["asset_id"], lock)
+        except MappingError as error:
+            raise DiagnosticError("Administrator must link the reporter to this application", 422) from error
+        ticket.update(mapping_id=mapping["mapping_id"], target_user_id=mapping["target_user_id"])
+
     return {
         **ticket,
         "base_url": asset["base_url"],
@@ -231,6 +241,8 @@ def save_results(context, user, results):
             parameters = {
                 **result["parameters_snapshot"],
                 "asset_id": context["asset_id"],
+                "scope_revision": context["scope_revision"],
+                "mapping_id": context.get("mapping_id"),
                 "requested_by": user["user_id"],
                 "category_code": context["category_code"],
                 "ticket_status": context["status"]

@@ -32,9 +32,7 @@ class InvestigationConfirm(BaseModel):
     )
 
     profile_key: Literal[
-        "PRIYA_SALARY_ACCESS",
-        "EMPLOYEE_RECORDS_RECOVERY",
-        "COMPANY_DATABASE_RECOVERY"
+        "ACCESS", "APPLICATION", "DATABASE"
     ]
 
 

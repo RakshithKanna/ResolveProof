@@ -27,21 +27,21 @@ client = TestClient(app)
 CASES = {
     "ACCESS_PERMISSION": (
         "ACCESS_RECOVERY",
-        "PRIYA_SALARY_ACCESS",
+        "ACCESS",
         "employee_access_snapshot",
         "meera"
     ),
 
     "APPLICATION_FAILURE": (
         "APPLICATION_RECOVERY",
-        "EMPLOYEE_RECORDS_RECOVERY",
+        "APPLICATION",
         "application_health",
         "meera"
     ),
 
     "DATABASE_CONNECTIVITY": (
         "DATABASE_RECOVERY",
-        "COMPANY_DATABASE_RECOVERY",
+        "DATABASE",
         "database_diagnostics",
         "vikram"
     )
@@ -86,7 +86,7 @@ class RollbackConnection:
 
 
 @pytest.fixture
-def make_case(monkeypatch):
+def make_case(monkeypatch, scoped_employee):
 
     connection = get_connection()
     connection.autocommit = False
@@ -165,7 +165,9 @@ def make_case(monkeypatch):
 
             ticket_id = cursor.lastrowid
 
+            mapping_id = scoped_employee(connection, ticket_id, "salary_records" if category == "ACCESS_PERMISSION" else "employee_records")
             parameters = {
+                "scope_revision": 1, "mapping_id": mapping_id,
                 "asset_id": contract["asset_id"],
                 "category_code": category
             }
@@ -374,7 +376,9 @@ def test_confirm_investigation(
         "priya"
     )
 
+    assert parameters["_investigation"]["binding"]["target_user_id"] == 42
     assert parameters["_investigation"] == {
+        "binding": parameters["_investigation"]["binding"],
         "profile_key": case["profile_key"],
         "diagnostic_id": case["diagnostic_id"],
         "confirmed_by": user_id(case["engineer"])
@@ -481,7 +485,7 @@ def test_wrong_recovery_profile(make_case):
 
     response = confirm(
         case,
-        profile_key="COMPANY_DATABASE_RECOVERY"
+        profile_key="DATABASE"
     )
 
     assert response.status_code == 422

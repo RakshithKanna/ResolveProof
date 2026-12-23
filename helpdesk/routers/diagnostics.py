@@ -49,40 +49,13 @@ def run_diagnostics(
             user
         )
 
-        is_access_incident = (
-            context["category_code"]
-            == "ACCESS_PERMISSION"
-        )
-
-        if (
-            is_access_incident
-            and data.company_user_id is None
-        ):
-
-            raise HTTPException(
-                status_code=422,
-                detail=(
-                    "Company Lab user ID is required "
-                    "for access permission diagnostics"
-                )
-            )
-
-        if (
-            not is_access_incident
-            and data.company_user_id is not None
-        ):
-
-            raise HTTPException(
-                status_code=422,
-                detail=(
-                    "Company Lab user ID is not required "
-                    "for this incident category"
-                )
-            )
+        target = context.get("target_user_id")
+        if data.company_user_id is not None and data.company_user_id != target:
+            raise HTTPException(status_code=422, detail="Diagnostic target must match the mapped reporter")
 
         results = diagnostic_engine.collect_diagnostics(
             base_url=context["base_url"],
-            company_user_id=data.company_user_id
+            company_user_id=target
         )
 
         return diagnostic_repository.save_results(

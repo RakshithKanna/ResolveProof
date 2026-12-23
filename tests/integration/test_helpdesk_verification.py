@@ -211,7 +211,7 @@ def simulate(monkeypatch):
 
 
 @pytest.fixture
-def make_case(db, simulate):
+def make_case(db, simulate, scoped_employee):
 
     simulate("PASSED")
 
@@ -242,6 +242,8 @@ def make_case(db, simulate):
         assert ticket["assigned_engineer_id"] == (
             engineer["user_id"]
         )
+
+        scoped_employee(db, ticket_id)
 
         # Collect simulated diagnostic evidence.
 
@@ -314,7 +316,7 @@ def make_case(db, simulate):
                     "diagnostic_id"
                 ],
 
-                profile_key="PRIYA_SALARY_ACCESS"
+                profile_key="ACCESS"
             )
         )
 

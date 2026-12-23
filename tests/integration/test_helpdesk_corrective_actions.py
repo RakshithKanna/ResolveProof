@@ -69,7 +69,7 @@ class RollbackConnection:
 
 
 @pytest.fixture
-def make_case(monkeypatch):
+def make_case(monkeypatch, scoped_employee):
 
     connection = get_connection()
     connection.autocommit = False
@@ -150,7 +150,9 @@ def make_case(monkeypatch):
 
             ticket_id = cursor.lastrowid
 
+            mapping_id = scoped_employee(connection, ticket_id, "salary_records")
             parameters = {
+                "scope_revision": 1, "mapping_id": mapping_id,
                 "company_user_id": 42,
                 "asset_id": contract["asset_id"],
                 "category_code": "ACCESS_PERMISSION"
@@ -221,7 +223,7 @@ def make_case(monkeypatch):
                     "contract_version_id"
                 ],
                 diagnostic_id=diagnostic_id,
-                profile_key="PRIYA_SALARY_ACCESS"
+                profile_key="ACCESS"
             )
 
             investigation_repository.confirm_investigation(

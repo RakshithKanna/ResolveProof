@@ -258,11 +258,9 @@ async function showTicket(id) {
   const canDiagnose = ['ASSIGNED','INVESTIGATING'].includes(t.status);
   if (isAdmin() && t.status === 'OPEN' && !t.assigned_engineer_id) operations.append(button('Run initial classification',async()=>{ await api(`/tickets/${id}/classify`,{method:'POST'}); await refresh('Initial classification completed.'); },true));
   if (canDiagnose) {
-    const companyId = input('number',{required:true,min:1,max:2147483647,step:1});
-    const access = category?.category_code === 'ACCESS_PERMISSION';
     operations.append(box('record stack',el('h3','Collect diagnostics'),el('p','Collect current technical evidence from the authorized Company Lab APIs.','small'),form(async()=>{
-      await api(`/tickets/${id}/diagnostics`,{method:'POST',body:access ? {company_user_id:Number(companyId.value)} : {}}); await refresh('Diagnostic evidence recorded.');
-    },access ? label('Affected Company Lab user ID (not ResolveProof ID)',companyId) : null,formButton('Run diagnostics'))));
+      await api(`/tickets/${id}/diagnostics`,{method:'POST',body:{}}); await refresh('Diagnostic evidence recorded.');
+    },formButton('Run diagnostics'))));
   }
   if (isEngineer() && t.status === 'ASSIGNED') operations.append(button('Start investigation',async()=>{await api(`/tickets/${id}/investigation/start`,{method:'POST'});await refresh('Investigation started.');},true));
   if (isEngineer() && t.status === 'INVESTIGATING' && !t.confirmed_contract_version_id) {
@@ -295,7 +293,7 @@ function confirmationForm(id,t,category,contracts,diagnostics,profiles,refresh) 
     const p = profiles[profile.value];
     const compatible = contracts.filter(c=>c.asset_id===t.asset_id && c.category_id===t.suggested_category_id && c.contract_code===p.contract_code && (!t.provisional_contract_version_id || c.contract_version_id===t.provisional_contract_version_id));
     const latest = t.provisional_contract_version_id ? compatible : compatible.sort((a,b)=>b.version_number-a.version_number).slice(0,1);
-    const matching=diagnostics.filter(d=>d.test_function===p.required_evidence && (p.category_code!=='ACCESS_PERMISSION' || (d.status==='COLLECTED' && d.observed_result?.data?.username===p.expected_username)));
+    const matching=diagnostics.filter(d=>d.test_function===p.required_evidence && (p.category_code!=='ACCESS_PERMISSION' || (d.status==='COLLECTED')));
     contract.replaceChildren(...select(latest.map(c=>[c.contract_version_id,`${c.contract_code} v${c.version_number}`]),'Select contract').childNodes);
     evidence.replaceChildren(...select(matching.map(d=>[d.diagnostic_id,`#${d.diagnostic_id} · ${d.test_name} · ${d.status}`]),'Select evidence').childNodes);
     desc.textContent=(!latest.length || !matching.length) ? 'A compatible contract and matching diagnostic evidence are required.' : 'Expected recovery values are bound by the backend from the selected profile.';

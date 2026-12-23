@@ -107,7 +107,7 @@ def ticket_payload():
 
 
 @pytest.fixture
-def ticket(db):
+def ticket(db, scoped_employee):
 
     response = client.post(
         "/tickets",
@@ -123,6 +123,7 @@ def ticket(db):
         user_id("meera")
     )
 
+    scoped_employee(db, data["ticket_id"])
     return data
 
 
@@ -218,7 +219,7 @@ def test_complete_activity_workflow(ticket):
                 "provisional_contract_version_id"
             ],
             "diagnostic_id": diagnostic_id,
-            "profile_key": "PRIYA_SALARY_ACCESS"
+            "profile_key": "ACCESS"
         },
         headers=headers("meera")
     )

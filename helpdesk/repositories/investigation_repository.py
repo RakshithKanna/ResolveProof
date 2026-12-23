@@ -3,8 +3,10 @@ import json
 from helpdesk.core.database import get_connection
 from helpdesk.core.resource_catalog import APPROVED_BASE_URL
 from helpdesk.repositories import activity_repository
+from helpdesk.repositories.identity_repository import current_mapping
 
 from helpdesk.core.recovery_profiles import (
+    binding,
     get_profile,
     bind_parameters
 )
@@ -36,7 +38,8 @@ def load_ticket(
 
     query = """
         SELECT
-            ticket_id,
+            ticket_id, reported_by, incident_scope, scope_revision,
+            affected_resource_key, affected_operation,
             asset_id,
             assigned_engineer_id,
             suggested_category_id,
@@ -80,6 +83,7 @@ def load_ticket(
             404
         )
 
+    ticket["incident_scope"] = decode_json(ticket["incident_scope"])
     ticket["ticket_parameters"] = (
         decode_json(ticket["ticket_parameters"])
         or {}
@@ -345,10 +349,11 @@ def confirm_investigation(ticket_id, user, data):
         # Bind approved values to contract parameters
         try:
 
+            mapping = current_mapping(cursor, ticket["reported_by"], ticket["asset_id"], lock=True)
             parameters = bind_parameters(
                 data.profile_key,
                 definition,
-                evidence
+                evidence, ticket, mapping
             )
 
         except ValueError as error:
@@ -362,6 +367,7 @@ def confirm_investigation(ticket_id, user, data):
         parameters["_investigation"] = {
             "profile_key": data.profile_key,
             "diagnostic_id": data.diagnostic_id,
+            "binding": binding(ticket, mapping),
             "confirmed_by": user["user_id"]
         }
 
